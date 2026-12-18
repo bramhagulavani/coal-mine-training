@@ -96,3 +96,4 @@ logs/
 !/Assets/MainMenuMineBackground.png
 .vercel
 .env.local
+Exports/

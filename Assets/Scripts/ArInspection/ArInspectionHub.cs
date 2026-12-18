@@ -132,6 +132,11 @@ namespace CoalMineVR.ArInspection
             OnExitQrModeHook = qrScanner.StopScanning;
             OnFlowVisibilityChanged = qrScanner.SetFlowPaused;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            InspectionSimulator sim = gameObject.AddComponent<InspectionSimulator>();
+            sim.Initialize(this, safeAreaRT);
+#endif
+
             EnterModeSelector();
             if (!catalogResult.Loaded)
                 ShowToast(InspectionStrings.CatalogFallbackBanner, 4.0f);
