@@ -78,6 +78,7 @@ namespace CoalMineVR.ArInspection
         public Func<bool> OnEnterQrModeHook;
         public Action OnExitQrModeHook;
         public Action<bool> OnFlowVisibilityChanged;
+        private QrScannerController qrScanner;
 
         public CatalogLoadResult Catalog => catalogResult;
         public InspectionEngine Engine => engine;
@@ -124,6 +125,12 @@ namespace CoalMineVR.ArInspection
             catalogResult = InspectionCatalogLoader.Load();
             InspectionUiFactory.EnsureEventSystem();
             BuildUi();
+
+            qrScanner = gameObject.AddComponent<QrScannerController>();
+            qrScanner.Initialize(this, safeAreaRT, catalogResult);
+            OnEnterQrModeHook = qrScanner.StartScanning;
+            OnExitQrModeHook = qrScanner.StopScanning;
+            OnFlowVisibilityChanged = qrScanner.SetFlowPaused;
 
             EnterModeSelector();
             if (!catalogResult.Loaded)
@@ -416,6 +423,11 @@ namespace CoalMineVR.ArInspection
 
             RequestModeChange();
             return true;
+        }
+
+        public void ReturnToModeSelectorFromQrError()
+        {
+            EnterModeSelector();
         }
 
         private void RequestModeChange()
