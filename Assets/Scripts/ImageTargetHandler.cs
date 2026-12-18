@@ -189,6 +189,9 @@ public class ImageTargetHandler : MonoBehaviour
 
         BuildScannerHUD();
         RefreshHudStats();
+
+        // [ArInspection hook]
+        CoalMineVR.ArInspection.ArInspectionHub.Create(this);
     }
 
     void Update()
@@ -282,6 +285,9 @@ public class ImageTargetHandler : MonoBehaviour
 
     void ProcessTrackedImage(ARTrackedImage img)
     {
+        // [ArInspection hook]
+        if (CoalMineVR.ArInspection.ArInspectionHub.TryHandleTrackedImage(img)) return;
+
         string key;
         if (!idToKey.TryGetValue(img.trackableId, out key))
         {
@@ -749,6 +755,9 @@ public class ImageTargetHandler : MonoBehaviour
     {
         Keyboard kb = Keyboard.current;                            // Android back button arrives as Escape
         if (kb == null || !kb.escapeKey.wasPressedThisFrame) return;
+
+        // [ArInspection hook]
+        if (CoalMineVR.ArInspection.ArInspectionHub.TryHandleBack()) return;
 
         if (checklistPanel != null && checklistPanel.activeSelf) { checklistPanel.SetActive(false); return; }
         if (completionPanel != null && completionPanel.activeSelf) { completionPanel.SetActive(false); return; }
