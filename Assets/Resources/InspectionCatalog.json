@@ -1,0 +1,1242 @@
+{
+  "version": 1,
+  "settings": {
+    "defectRate": 0.30,
+    "passPercent": 70,
+    "minItemsForPass": 6,
+    "inspectionPoints": 40,
+    "questionPoints": 60,
+    "qrPrefix": "CMVR1",
+    "qrKind": "EQ"
+  },
+  "items": [
+    {
+      "id": "helmet",
+      "title": "Safety Helmet",
+      "category": "PPE",
+      "description": "Protects the head from falling fragments, overhead beams, and impact hazards throughout the shift.",
+      "imageName": "Helmetimage",
+      "qrEnabled": true,
+      "reviewed": true,
+      "checks": [
+        {
+          "label": "Outer shell",
+          "okText": "Shell is intact with no cracks, splits, or deep gouges",
+          "defectText": "Visible crack along the upper shell rim"
+        },
+        {
+          "label": "Inner cradle and chin strap",
+          "okText": "Suspension harness is secure and chin strap latches firmly",
+          "defectText": "Suspension cradle clip is snapped and loose"
+        },
+        {
+          "label": "Cap lamp bracket",
+          "okText": "Front lamp bracket holds firmly without play",
+          "defectText": "Lamp bracket is bent and fails to lock"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "When must you wear this underground?",
+          "options": [
+            "At all times",
+            "Only during blasting"
+          ],
+          "correctIndex": 0,
+          "explanation": "Falling rock gives no warning. The helmet stays on from entry to exit."
+        },
+        {
+          "prompt": "You notice a deep crack in your helmet shell during pre-shift inspection. What should you do?",
+          "options": [
+            "Tag it out and replace it before entering the mine",
+            "Cover the crack with tape and wear it for the shift",
+            "Keep it on and avoid low-roof areas"
+          ],
+          "correctIndex": 0,
+          "explanation": "A cracked shell has lost its impact strength and cannot reliably protect your head."
+        }
+      ]
+    },
+    {
+      "id": "mask",
+      "title": "Gas Mask / Respirator",
+      "category": "PPE",
+      "description": "Supplies breathable air or filters airborne hazards during toxic atmospheric or dust events.",
+      "imageName": "MaskImage",
+      "qrEnabled": true,
+      "reviewed": true,
+      "checks": [
+        {
+          "label": "Facepiece seal",
+          "okText": "Rubber face seal is supple and free of tears",
+          "defectText": "Facepiece seal is torn along the cheek edge"
+        },
+        {
+          "label": "Filter cartridge",
+          "okText": "Filter housing is undamaged and properly seated",
+          "defectText": "Filter housing is dented and cross-threaded"
+        },
+        {
+          "label": "Head harness",
+          "okText": "Elastic straps hold tension evenly",
+          "defectText": "Lower harness strap is frayed and slipping"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "What must you inspect before shift entry?",
+          "options": [
+            "Airtight seal and filter",
+            "Strap color"
+          ],
+          "correctIndex": 0,
+          "explanation": "A leaking seal or a clogged filter gives no protection. Check it every shift."
+        },
+        {
+          "prompt": "During a fit check, air leaks past the edge of the respirator facepiece. What is the right action?",
+          "options": [
+            "Re-adjust or replace the respirator before entering any hazard zone",
+            "Hold the mask against your face with one hand while working",
+            "Continue working because the filter will still reduce exposure"
+          ],
+          "correctIndex": 0,
+          "explanation": "Any gap around the seal lets contaminated mine air bypass the filter directly into your lungs."
+        }
+      ]
+    },
+    {
+      "id": "danger_sign",
+      "title": "Danger Sign",
+      "category": "Signage",
+      "description": "Marks restricted, hazardous, or unventilated underground workings where unauthorized entry is prohibited.",
+      "imageName": "DangerSignImage",
+      "qrEnabled": true,
+      "reviewed": true,
+      "checks": [
+        {
+          "label": "Sign visibility",
+          "okText": "Reflective lettering is clean and readable in cap-lamp light",
+          "defectText": "Sign face is coated in coal dust and unreadable"
+        },
+        {
+          "label": "Barrier placement",
+          "okText": "Warning barrier spans cleanly across the restricted roadway",
+          "defectText": "Support wire has snapped and the sign lies on the floor"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "A red DANGER sign blocks a split. Action?",
+          "options": [
+            "Enter quickly",
+            "Stop and notify supervisor"
+          ],
+          "correctIndex": 1,
+          "explanation": "Danger signs mark zones with an immediate risk. Never enter without authorisation."
+        },
+        {
+          "prompt": "You find a Danger sign knocked down on the roadway floor near an old heading. What should you do?",
+          "options": [
+            "Stay out of the heading and report the downed sign to the supervisor",
+            "Step past it to check if anyone is inside",
+            "Move the sign aside so haulage traffic is not delayed"
+          ],
+          "correctIndex": 0,
+          "explanation": "A fallen barrier may still guard an active hazard such as bad gas or unstable ground."
+        }
+      ]
+    },
+    {
+      "id": "roof_sign",
+      "title": "Roof Collapse Warning",
+      "category": "Hazard",
+      "description": "Alerts workers to geological instability, fractured strata, or unsupported roof conditions.",
+      "imageName": "RoofSignImage",
+      "qrEnabled": true,
+      "reviewed": true,
+      "checks": [
+        {
+          "label": "Warning notice",
+          "okText": "Warning board is legible and mounted at eye level",
+          "defectText": "Warning board is obscured behind stacked timber"
+        },
+        {
+          "label": "Perimeter barricade",
+          "okText": "Fencing clearly blocks entry beneath unsupported strata",
+          "defectText": "Warning tape is broken leaving the zone open"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "You observe loose roof strata. Action?",
+          "options": [
+            "Report immediately & retreat",
+            "Continue under caution"
+          ],
+          "correctIndex": 0,
+          "explanation": "Loose strata can fail without warning. Retreat to supported ground and report it."
+        },
+        {
+          "prompt": "Why must workers stay clear of an area marked with a roof collapse warning?",
+          "options": [
+            "Detached slabs can fall suddenly without audible warning",
+            "Ventilation fans are louder near unsupported roof",
+            "Only haulage vehicles are permitted in that section"
+          ],
+          "correctIndex": 0,
+          "explanation": "Parted roof rock can release unexpectedly; only trained personnel setting approved supports may approach."
+        }
+      ]
+    },
+    {
+      "id": "escape_route",
+      "title": "Emergency Escape Route",
+      "category": "Emergency",
+      "description": "Identifies the designated intake airway passage leading safely out of the underground workings.",
+      "imageName": "EscapeRouteImage",
+      "qrEnabled": true,
+      "reviewed": true,
+      "checks": [
+        {
+          "label": "Directional arrow",
+          "okText": "Reflective directional arrow points clearly along the airway",
+          "defectText": "Sign is rotated and points toward a sealed crosscut"
+        },
+        {
+          "label": "Clearance along path",
+          "okText": "Approach to the escapeway sign is clear of stored materials",
+          "defectText": "Scrap pipe and tubs block access beneath the marker"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "When should the escape path be memorized?",
+          "options": [
+            "Before every shift",
+            "Only during an emergency"
+          ],
+          "correctIndex": 0,
+          "explanation": "Smoke or gas can remove visibility. Knowing the route in advance saves seconds."
+        },
+        {
+          "prompt": "You discover materials stacked in front of an escapeway directional sign. What is required?",
+          "options": [
+            "Keep the route unobstructed and report the blockage immediately",
+            "Leave it until the end of the shift",
+            "Remove the sign and hang it higher"
+          ],
+          "correctIndex": 0,
+          "explanation": "Escapeways must stay clear and visible at all times for rapid zero-visibility evacuation."
+        }
+      ]
+    },
+    {
+      "id": "gas_detector",
+      "title": "Multi-Gas Detector",
+      "category": "Equipment",
+      "description": "Continuously monitors flammable and toxic mine atmospheres and alerts the crew if dangerous conditions develop.",
+      "imageName": "GasDetectorImage",
+      "qrEnabled": true,
+      "reviewed": true,
+      "checks": [
+        {
+          "label": "Sensor inlet grill",
+          "okText": "Inlet ports are clean and free of mud or coal dust",
+          "defectText": "Sensor inlet is packed with wet coal dust"
+        },
+        {
+          "label": "Display and alarm",
+          "okText": "Screen is readable and audible/visual alarm self-test passes",
+          "defectText": "Display is cracked and alarm buzzer fails to sound"
+        },
+        {
+          "label": "Battery and calibration status",
+          "okText": "Battery is charged and unit passes pre-shift bump test",
+          "defectText": "Low-battery warning flashes on startup"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "Methane alarm exceeds 1.25%. What is mandatory?",
+          "options": [
+            "Evacuate and cut power",
+            "Reset alarm and continue"
+          ],
+          "correctIndex": 0,
+          "explanation": "Methane nears its explosive range. Cut power, evacuate and report. Never reset and carry on."
+        },
+        {
+          "prompt": "During pre-shift inspection, the gas detector sensor grill is clogged with damp dust. What should you do?",
+          "options": [
+            "Do not use it underground; exchange it for a clean, tested unit",
+            "Poke the sensor membrane with wire to clear the holes",
+            "Use it anyway because gas will soak through"
+          ],
+          "correctIndex": 0,
+          "explanation": "A blocked inlet delays or blocks gas readings, and probing the membrane can destroy the sensor."
+        }
+      ]
+    },
+    {
+      "id": "electrical_hazard_warning",
+      "title": "Electrical Hazard Warning",
+      "category": "Signage",
+      "description": "Identifies energized switchgear, junction boxes, and high-voltage cable zones where shock and arc risks exist.",
+      "imageName": "Electrical_Hazard_Warning",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Warning plate condition",
+          "okText": "Hazard symbol and text are legible and firmly mounted",
+          "defectText": "Warning plate is missing its lower bolt and hanging loose"
+        },
+        {
+          "label": "Enclosure access",
+          "okText": "Area around the electrical warning is dry and unobstructed",
+          "defectText": "Water is pooling directly beneath the energized enclosure"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "Who is permitted to open an enclosure marked with an Electrical Hazard Warning?",
+          "options": [
+            "Only authorized electrical personnel after proper isolation and lockout",
+            "Any crew member needing to reset a tripped breaker quickly",
+            "Anyone wearing dry rubber boots"
+          ],
+          "correctIndex": 0,
+          "explanation": "Energized mine switchgear carries shock and ignition hazards and requires trained, authorized isolation."
+        },
+        {
+          "prompt": "You spot water leaking onto an electrical warning zone. What is the safest response?",
+          "options": [
+            "Keep clear and notify the supervisor and mine electrician immediately",
+            "Wipe the enclosure dry with a rag while power remains on",
+            "Ignore the drip if the warning sign is still attached"
+          ],
+          "correctIndex": 0,
+          "explanation": "Moisture near energized equipment greatly increases shock and short-circuit danger."
+        }
+      ]
+    },
+    {
+      "id": "explosives_warning",
+      "title": "Explosives Warning",
+      "category": "Hazard",
+      "description": "Marks shotfiring zones, magazine approaches, or areas containing detonators and blasting accessories.",
+      "imageName": "Explosives_Warning",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Warning visibility",
+          "okText": "Explosives warning sign is upright and clearly visible from the approach",
+          "defectText": "Sign is smeared with grease and barely legible"
+        },
+        {
+          "label": "Ignition-source control",
+          "okText": "Zone is free of unauthorized tools, open flames, and stray cables",
+          "defectText": "Unauthorized radio equipment and loose metal tools lie near the sign"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "What must every worker do when approaching an Explosives Warning barrier?",
+          "options": [
+            "Stop outside the guarded boundary and follow the shotfirer's clearance instructions",
+            "Walk quietly past the sign if no blasting siren is sounding",
+            "Carry metallic tools inside to help speed up loading"
+          ],
+          "correctIndex": 0,
+          "explanation": "Only authorized shotfiring personnel may enter a guarded blasting or explosives zone."
+        },
+        {
+          "prompt": "Why are unauthorized radios and smoking materials strictly banned near explosives warnings?",
+          "options": [
+            "They introduce stray energy or ignition hazards that could initiate detonators",
+            "They interfere with ventilation airflow measurements",
+            "They cause dampness on rock dust bags"
+          ],
+          "correctIndex": 0,
+          "explanation": "Stray electrical energy, sparks, or heat near explosives can cause accidental initiation."
+        }
+      ]
+    },
+    {
+      "id": "falling_rocks_warning",
+      "title": "Falling Rocks Warning",
+      "category": "Hazard",
+      "description": "Warns of loose rib sides, spalling coal faces, or freshly blasted ground prone to rock falls.",
+      "imageName": "Falling_Rocks_Warning",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Sign placement",
+          "okText": "Warning is posted ahead of the fractured rib or roof section",
+          "defectText": "Sign is placed past the hazard rather than before the entry point"
+        },
+        {
+          "label": "Side and roof condition",
+          "okText": "Surrounding supports are intact with no fresh spalling on the floor",
+          "defectText": "Fresh loose shale fragments have fallen beneath the warning board"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "You see fresh rock fragments beneath a Falling Rocks Warning sign. What should you do?",
+          "options": [
+            "Stay back under sound supported ground and report active spalling",
+            "Kick the loose fragments aside and walk close to the rib",
+            "Remove the warning sign once the rock stops rolling"
+          ],
+          "correctIndex": 0,
+          "explanation": "Fresh fragments indicate active ground movement and possible larger falls."
+        },
+        {
+          "prompt": "Where should a Falling Rocks Warning sign be positioned?",
+          "options": [
+            "In safe supported ground ahead of the hazard boundary",
+            "Directly underneath the loosest overhang",
+            "Inside the refuge bay out of the way"
+          ],
+          "correctIndex": 0,
+          "explanation": "Workers must see the warning before stepping into the unstable zone."
+        }
+      ]
+    },
+    {
+      "id": "fire_extinguisher",
+      "title": "Fire Extinguisher",
+      "category": "Emergency",
+      "description": "Provides first-response fire suppression at underground substations, belt drives, and refuge stations.",
+      "imageName": "Fire_Extinguisher",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Pressure gauge",
+          "okText": "Gauge needle sits cleanly inside the green operating zone",
+          "defectText": "Pressure gauge needle has dropped into the red discharge zone"
+        },
+        {
+          "label": "Safety pin and tamper seal",
+          "okText": "Locking pin and intact tamper seal are in place",
+          "defectText": "Tamper seal is broken and the safety pin is missing"
+        },
+        {
+          "label": "Hose and nozzle",
+          "okText": "Discharge hose is supple and nozzle opening is clear",
+          "defectText": "Discharge nozzle is cracked and clogged with dust"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "You inspect an extinguisher and find the pressure gauge in the red zone with a broken tamper seal. What do you do?",
+          "options": [
+            "Tag it out for service and obtain a charged replacement immediately",
+            "Leave it on the bracket until the next scheduled audit",
+            "Shake the cylinder to restore internal pressure"
+          ],
+          "correctIndex": 0,
+          "explanation": "A depressurized or previously triggered extinguisher may fail completely when fire breaks out."
+        },
+        {
+          "prompt": "Why must fire extinguishers remain mounted in clear, unobstructed locations?",
+          "options": [
+            "So crews can reach and deploy them without delay in smoke or low light",
+            "To keep them cool near ventilation doors",
+            "To prevent haulage dust from settling on the floor"
+          ],
+          "correctIndex": 0,
+          "explanation": "Every second counts during an underground fire; blocked equipment costs vital response time."
+        }
+      ]
+    },
+    {
+      "id": "first_aid_kit",
+      "title": "First Aid Kit",
+      "category": "Emergency",
+      "description": "Contains sterile dressings, bandages, and emergency trauma supplies for stabilizing injured miners underground.",
+      "imageName": "First_Aid_Kit",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Case seal and latches",
+          "okText": "Dustproof case closes tightly with intact latches and gasket",
+          "defectText": "Case latch is broken and coal dust has entered inside"
+        },
+        {
+          "label": "Supplies and sterility",
+          "okText": "Sterile dressings and bandages are sealed, dry, and stocked",
+          "defectText": "Sterile gauze packs are torn open and damp"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "During inspection you find torn, damp dressings inside a First Aid Kit. What should you do?",
+          "options": [
+            "Report and replace the compromised supplies so sterile items are ready",
+            "Dry the dressings near a warm machine and close the box",
+            "Use them anyway because any cloth stops bleeding"
+          ],
+          "correctIndex": 0,
+          "explanation": "Damaged or damp packaging compromises sterility and risks wound infection."
+        },
+        {
+          "prompt": "Why must the First Aid Kit case seal tightly against moisture and coal dust?",
+          "options": [
+            "To keep bandages clean, dry, and usable in harsh underground conditions",
+            "To make the box heavy enough not to slide on haulage cars",
+            "To hide medical supplies from unauthorized inspection"
+          ],
+          "correctIndex": 0,
+          "explanation": "A broken gasket lets fine coal dust and humidity contaminate medical supplies."
+        }
+      ]
+    },
+    {
+      "id": "gloves",
+      "title": "Safety Gloves",
+      "category": "PPE",
+      "description": "Protects hands from abrasions, pinch hazards, sharp rock edges, and rough timber or steel handling.",
+      "imageName": "Gloves",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Palm and finger fabric",
+          "okText": "Palms and fingertips show no cuts, holes, or split seams",
+          "defectText": "Thumb seam is split open exposing bare skin"
+        },
+        {
+          "label": "Grip and cuff fit",
+          "okText": "Grip surface is intact and cuffs fit snugly without loose flaps",
+          "defectText": "Right palm coating is slick with oil and peeling"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "Before handling steel arches or rock tools, what glove defect requires replacement?",
+          "options": [
+            "Torn seams, holes, or oil-soaked palms that reduce grip",
+            "Slight fading of the cuff color",
+            "Light dust on the back of the hand"
+          ],
+          "correctIndex": 0,
+          "explanation": "Holes expose skin to lacerations, while oil-slick palms cause tools and loads to slip."
+        },
+        {
+          "prompt": "Why should torn or frayed gloves never be worn near moving machinery?",
+          "options": [
+            "Loose fabric can snag on moving parts and pull the hand inward",
+            "They make the hands warmer during physical work",
+            "They reduce visibility of hand signals"
+          ],
+          "correctIndex": 0,
+          "explanation": "Frayed material can catch in rotating or moving components and cause severe hand injuries."
+        }
+      ]
+    },
+    {
+      "id": "hearing_protection",
+      "title": "Hearing Protection",
+      "category": "PPE",
+      "description": "Reduces harmful noise exposure near drills, fans, crushers, and pneumatic equipment.",
+      "imageName": "Hearing_Protection",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Ear cup cushions",
+          "okText": "Foam cushions are soft, clean, and seal evenly around the ears",
+          "defectText": "One ear cushion is cracked and peeling away from the cup"
+        },
+        {
+          "label": "Headband tension",
+          "okText": "Headband holds firm pressure without warping or cracks",
+          "defectText": "Headband adjustment clip is cracked and loses tension"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "What happens if an ear muff cushion is cracked or hardened?",
+          "options": [
+            "The acoustic seal fails and hazardous noise still reaches the ear",
+            "Only low-pitched sounds are blocked",
+            "The headband becomes more comfortable over long shifts"
+          ],
+          "correctIndex": 0,
+          "explanation": "Hearing protection depends on a continuous seal around the ear; damaged cushions must be replaced."
+        },
+        {
+          "prompt": "When should hearing protection be inspected and fitted?",
+          "options": [
+            "Before entering high-noise equipment zones",
+            "Only after ringing in the ears begins",
+            "Only during annual medical checkups"
+          ],
+          "correctIndex": 0,
+          "explanation": "Noise-induced hearing loss is permanent and cumulative; protection must be in place before exposure."
+        }
+      ]
+    },
+    {
+      "id": "lamp_battery_pack",
+      "title": "Lamp Battery Pack",
+      "category": "Equipment",
+      "description": "Supplies intrinsically safe power to the miner's cap lamp throughout the underground shift.",
+      "imageName": "Lamp_Battery_Pack",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Battery casing",
+          "okText": "Sealed casing is dry with no cracks, swelling, or corrosion",
+          "defectText": "Battery case shows a hairline crack and white crust near the gland"
+        },
+        {
+          "label": "Cable gland and belt clip",
+          "okText": "Cable strain relief is tight and belt clip locks securely",
+          "defectText": "Cable sheath is nicked where it exits the strain relief"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "You see a cracked casing or damaged cable jacket on a Lamp Battery Pack. What is required?",
+          "options": [
+            "Reject and return it to the lamp room; never take compromised electrical gear underground",
+            "Wrap the crack in electrical tape and clip it to your belt",
+            "Test if the lamp still lights and use it anyway"
+          ],
+          "correctIndex": 0,
+          "explanation": "Damaged battery packs or cables compromise flameproof/intrinsically safe protection against gas ignition."
+        },
+        {
+          "prompt": "Why should a lamp battery pack never be opened by a worker underground?",
+          "options": [
+            "Opening it breaks intrinsic safety sealing and creates an ignition hazard",
+            "It voids the belt clip warranty",
+            "It makes the battery heavier"
+          ],
+          "correctIndex": 0,
+          "explanation": "Only authorized lamp-room technicians may service sealed mine electrical assemblies in a safe surface area."
+        }
+      ]
+    },
+    {
+      "id": "miners_cap_lamp",
+      "title": "Miner's Cap Lamp",
+      "category": "Equipment",
+      "description": "Provides primary hands-free illumination for hazard spotting, roof checks, and emergency signaling underground.",
+      "imageName": "Miners_Cap_Lamp",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Lens and bezel",
+          "okText": "Headpiece lens is clear, intact, and tightly sealed",
+          "defectText": "Bezel ring is loose and lens is cracked"
+        },
+        {
+          "label": "Beam and switch",
+          "okText": "Main and auxiliary beams switch cleanly without flickering",
+          "defectText": "Beam flickers when the cord is moved"
+        },
+        {
+          "label": "Cord insulation",
+          "okText": "Power cord is flexible with unbroken outer insulation",
+          "defectText": "Outer cord insulation is split near the headpiece"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "Your cap lamp flickers when the cord flexes during pre-shift check. What should you do?",
+          "options": [
+            "Exchange it for a serviceable unit at the lamp room before going underground",
+            "Tape the cord tightly against your helmet so it stops moving",
+            "Enter the mine using the auxiliary dim mode only"
+          ],
+          "correctIndex": 0,
+          "explanation": "An intermittent cord fault can fail completely in darkness and compromises electrical safety."
+        },
+        {
+          "prompt": "Why must both main and auxiliary modes on a cap lamp be tested before shift entry?",
+          "options": [
+            "To verify reliable primary light and backup illumination if needed",
+            "To warm up the battery pack before descending",
+            "To check whether the helmet shell is conductive"
+          ],
+          "correctIndex": 0,
+          "explanation": "Reliable lighting is essential for spotting loose roof, tripping hazards, and escape signs."
+        }
+      ]
+    },
+    {
+      "id": "no_pedestrians_sign",
+      "title": "No Pedestrians Sign",
+      "category": "Signage",
+      "description": "Prohibits foot travel in active haulage roads, conveyor ways, or restricted machinery corridors.",
+      "imageName": "No_Pedestrians_Sign",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Sign legibility",
+          "okText": "Prohibition symbol is clean and unobstructed at the roadway entrance",
+          "defectText": "Sign is covered in mud and unreadable from the walkway"
+        },
+        {
+          "label": "Pedestrian diversion",
+          "okText": "Authorized traveling road is clearly separated from haulage",
+          "defectText": "Warning post is missing and no alternate walkway marker is visible"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "You see a No Pedestrians Sign at the mouth of a haulage track. What must you do?",
+          "options": [
+            "Use the designated pedestrian traveling road instead",
+            "Walk along the track rails while watching for lights",
+            "Jog through quickly between haulage trips"
+          ],
+          "correctIndex": 0,
+          "explanation": "Haulage roads have tight clearances, blind curves, and heavy moving equipment that endanger pedestrians."
+        },
+        {
+          "prompt": "Why are pedestrians barred from active conveyor or haulage corridors?",
+          "options": [
+            "Restricted clearance and moving equipment create severe crush hazards",
+            "Footsteps stir up excess moisture on the floor",
+            "Headlights interfere with cap-lamp beams"
+          ],
+          "correctIndex": 0,
+          "explanation": "Dedicated traveling ways keep crews separated from heavy mobile and conveyor machinery."
+        }
+      ]
+    },
+    {
+      "id": "protective_eyewear",
+      "title": "Protective Eyewear",
+      "category": "PPE",
+      "description": "Shields eyes from flying rock chips, airborne coal dust, and chemical or hydraulic splashes.",
+      "imageName": "Protective_Eyewear",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Lens clarity",
+          "okText": "Lenses are clear and free of deep scratches that distort vision",
+          "defectText": "Lenses are heavily scratched and cloudy across the center"
+        },
+        {
+          "label": "Side shields and frame",
+          "okText": "Side shields and temples are intact for wraparound protection",
+          "defectText": "Left side shield is snapped off"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "When should protective eyewear with damaged or clouded lenses be replaced?",
+          "options": [
+            "Immediately before work, because distorted vision hides hazards",
+            "Only if a lens completely falls out of the frame",
+            "Only when working directly at the cutting face"
+          ],
+          "correctIndex": 0,
+          "explanation": "Clouded or scratched lenses impair hazard perception in low underground light and tempt workers to remove them."
+        },
+        {
+          "prompt": "Why are side shields important on underground protective eyewear?",
+          "options": [
+            "They block dust and fragments entering from the sides",
+            "They keep the glasses from sliding off a wet helmet",
+            "They filter out cap-lamp glare from behind"
+          ],
+          "correctIndex": 0,
+          "explanation": "Rock chips and swirling dust in mine airways frequently strike from oblique angles."
+        }
+      ]
+    },
+    {
+      "id": "rescue_stretcher",
+      "title": "Rescue Stretcher",
+      "category": "Emergency",
+      "description": "Immobilizes and transports injured personnel safely through narrow mine roadways and shaft cages.",
+      "imageName": "Rescue_Stretcher",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Straps and buckles",
+          "okText": "All patient restraint straps and quick buckles lock securely",
+          "defectText": "Chest restraint buckle is bent and will not latch"
+        },
+        {
+          "label": "Frame and handles",
+          "okText": "Rigid frame, runners, and carry handles are straight and solid",
+          "defectText": "One side carry handle is cracked and loose"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "What must be checked on a Rescue Stretcher stationed at an underground first-aid point?",
+          "options": [
+            "Frame integrity, carry handles, and all patient restraint straps",
+            "Only that it is painted a bright color",
+            "Only whether it fits under the tool bench"
+          ],
+          "correctIndex": 0,
+          "explanation": "A failing handle or broken strap during casualty transport can worsen spinal or limb injuries."
+        },
+        {
+          "prompt": "Why are casualty restraint straps essential before lifting a stretcher in a mine airway?",
+          "options": [
+            "They keep the patient secure over uneven floors, inclines, and tight turns",
+            "They fold the stretcher smaller for storage",
+            "They protect the stretcher canvas from coal dust"
+          ],
+          "correctIndex": 0,
+          "explanation": "Underground roadways have uneven footing and steep grades where an unstrapped casualty could slide off."
+        }
+      ]
+    },
+    {
+      "id": "self_rescuer_breathing_unit",
+      "title": "Self-Rescuer Breathing Unit",
+      "category": "Emergency",
+      "description": "Provides emergency oxygen or breathable air to escape smoke, carbon monoxide, or oxygen-deficient atmospheres.",
+      "imageName": "Self_Rescuer_Breathing_Unit",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Case seal and tamper clip",
+          "okText": "Metal case is dented-free and tamper seal is intact",
+          "defectText": "Tamper seal is broken and case lid gap is visible"
+        },
+        {
+          "label": "Moisture / service indicator",
+          "okText": "Indicator window shows normal dry serviceable state",
+          "defectText": "Moisture indicator has changed color indicating seal failure"
+        },
+        {
+          "label": "Belt carrying loop",
+          "okText": "Carrying harness is intact so the unit stays on the miner",
+          "defectText": "Belt loop stitching is torn halfway through"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "Your Self-Rescuer Breathing Unit shows a broken seal or moisture indicator warning. What do you do?",
+          "options": [
+            "Do not go underground with it; exchange it for a sealed, serviceable unit",
+            "Tape the lid shut and carry it on your belt",
+            "Store it in the toolbox until needed"
+          ],
+          "correctIndex": 0,
+          "explanation": "Moisture ingress ruins the chemical or filter cartridge, rendering the unit useless in a real gas emergency."
+        },
+        {
+          "prompt": "Where must your self-rescuer be kept during an underground shift?",
+          "options": [
+            "On your person within immediate reach at all times",
+            "Locked inside the surface locker room",
+            "Stacked at the section entrance to reduce weight"
+          ],
+          "correctIndex": 0,
+          "explanation": "Toxic gas or smoke can cut you off within seconds; a self-rescuer left behind cannot save your life."
+        }
+      ]
+    },
+    {
+      "id": "two_way_radio",
+      "title": "Two-Way Radio",
+      "category": "Equipment",
+      "description": "Maintains intrinsically safe voice communication between underground sections, rescue teams, and surface dispatch.",
+      "imageName": "Two_Way_Radio",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Antenna and housing",
+          "okText": "Antenna is secure and housing has no cracks",
+          "defectText": "Antenna base is loose with exposed metal threads"
+        },
+        {
+          "label": "Channel and audio check",
+          "okText": "Correct shift channel selected and radio check is clear",
+          "defectText": "Speaker output is distorted and push-to-talk sticks"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "You notice a cracked housing or loose antenna on an underground Two-Way Radio. What is required?",
+          "options": [
+            "Tag it out for repair and use an approved intact radio",
+            "Continue using it on low volume",
+            "Wrap the antenna base in foil"
+          ],
+          "correctIndex": 0,
+          "explanation": "Physical damage can void intrinsic safety ratings and cause communication failure during emergencies."
+        },
+        {
+          "prompt": "What should you confirm with a radio check before moving into a remote section?",
+          "options": [
+            "Clear two-way transmission on the assigned operational channel",
+            "That the belt clip matches your vest color",
+            "That the volume knob is turned off to save battery"
+          ],
+          "correctIndex": 0,
+          "explanation": "Verifying channel and clarity upfront ensures reliable emergency reporting if trouble occurs."
+        }
+      ]
+    },
+    {
+      "id": "vest",
+      "title": "High-Visibility Safety Vest",
+      "category": "PPE",
+      "description": "Increases worker visibility in low light, dusty airways, and active haulage or equipment zones.",
+      "imageName": "Vest",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Reflective strips",
+          "okText": "Reflective bands are clean, intact, and reflect cap-lamp beams",
+          "defectText": "Reflective strips are caked in grease and peeling off"
+        },
+        {
+          "label": "Front fastener",
+          "okText": "Front closure fastens securely with no hanging loose tails",
+          "defectText": "Front zipper is broken so the vest flaps open"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "Why must a High-Visibility Safety Vest be worn fastened and clean?",
+          "options": [
+            "So operators see you clearly and loose flaps cannot snag on equipment",
+            "To keep coal dust out of shirt pockets",
+            "To support the lamp battery pack weight"
+          ],
+          "correctIndex": 0,
+          "explanation": "Dirty reflective strips fail to catch light, and an unfastened vest creates an entanglement hazard."
+        },
+        {
+          "prompt": "When should a high-visibility vest be replaced?",
+          "options": [
+            "When reflective strips are worn, stained, or torn so visibility drops",
+            "Only when the fabric color fades slightly in sunlight",
+            "Never, as long as the shoulders are intact"
+          ],
+          "correctIndex": 0,
+          "explanation": "Loss of retro-reflective contrast makes workers hard to spot around mobile machinery."
+        }
+      ]
+    },
+    {
+      "id": "boots",
+      "title": "Safety Boots",
+      "category": "PPE",
+      "description": "Protects feet against heavy impacts, punctures, electrical hazards, and slips on wet mine floors.",
+      "imageName": "boots",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Toe cap and upper",
+          "okText": "Protective toe cap is intact with no exposed steel or split leather",
+          "defectText": "Upper material has split exposing the protective toe cap"
+        },
+        {
+          "label": "Sole tread",
+          "okText": "Deep slip-resistant tread is intact with no embedded metal",
+          "defectText": "Heel tread is worn smooth and sole is separating at the toe"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "Why are Safety Boots with smooth worn soles or separating treads unsafe underground?",
+          "options": [
+            "They cause slips on wet rock and let water or sharp objects penetrate",
+            "They make walking noisier on timber ties",
+            "They slow down radio signal reception"
+          ],
+          "correctIndex": 0,
+          "explanation": "Mine floors are wet, uneven, and littered with debris; sound tread and sealed soles prevent slips and punctures."
+        },
+        {
+          "prompt": "You see the protective toe cap exposed through a split boot upper. What should you do?",
+          "options": [
+            "Replace the boots before entering the mine",
+            "Paint over the exposed metal to prevent rust",
+            "Keep wearing them if the laces still tie"
+          ],
+          "correctIndex": 0,
+          "explanation": "A damaged upper weakens foot protection and lets water, mud, and sharp debris inside."
+        }
+      ]
+    },
+    {
+      "id": "conveyor_pull_cord_switch",
+      "title": "Conveyor Pull-Cord Switch",
+      "category": "Equipment",
+      "description": "Emergency stop trip wire running along underground belt conveyors to halt the belt immediately from any point.",
+      "imageName": "",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Pull wire tension and line",
+          "okText": "Trip wire runs continuously without sagging or obstruction",
+          "defectText": "Pull wire is slack and tangled around a return idler bracket"
+        },
+        {
+          "label": "Switch box and reset lever",
+          "okText": "Switch housing is intact and trip flag indicates ready state",
+          "defectText": "Switch housing cover is cracked and packed with coal fines"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "If a Conveyor Pull-Cord Switch has been tripped during an emergency, when may it be reset?",
+          "options": [
+            "Only after the hazard is cleared and everyone along the belt is confirmed safe",
+            "Immediately from the switch box without checking the conveyor",
+            "By tying the trip arm in the run position with wire"
+          ],
+          "correctIndex": 0,
+          "explanation": "Resetting or restarting a tripped conveyor without inspecting the line can injure trapped personnel."
+        },
+        {
+          "prompt": "Why must the pull-cord wire remain unobstructed along the full walkway side of the belt?",
+          "options": [
+            "So any worker can grab and stop the belt immediately in an emergency",
+            "To measure belt alignment during operation",
+            "To support lighting cables along the roof"
+          ],
+          "correctIndex": 0,
+          "explanation": "A blocked or slack wire prevents rapid emergency stopping during entanglement or spillage incidents."
+        }
+      ]
+    },
+    {
+      "id": "ventilation_door",
+      "title": "Ventilation Door",
+      "category": "Equipment",
+      "description": "Controls underground airflow paths to deliver fresh intake air to working faces and dilute hazardous gases.",
+      "imageName": "",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Door seal and frame",
+          "okText": "Door closes flush against the frame with intact rubber sealing strips",
+          "defectText": "Bottom rubber seal is torn leaving a wide air gap"
+        },
+        {
+          "label": "Self-closing latch",
+          "okText": "Door swings shut cleanly and is never propped open",
+          "defectText": "Wooden wedge props the ventilation door wide open"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "What happens if a Ventilation Door is propped open underground?",
+          "options": [
+            "Ventilation air short-circuits, starving working faces of fresh air",
+            "Haulage rails become slippery",
+            "Conveyor belts speed up automatically"
+          ],
+          "correctIndex": 0,
+          "explanation": "Short-circuited airflow allows methane and toxic gases to accumulate dangerously at active faces."
+        },
+        {
+          "prompt": "You pass through an airlock set of ventilation doors. What is the proper procedure?",
+          "options": [
+            "Close one door completely before opening the next",
+            "Open both doors together to move equipment faster",
+            "Wedge the first door open until you return"
+          ],
+          "correctIndex": 0,
+          "explanation": "Opening both airlock doors at once breaks the pressure differential and disrupts mine ventilation."
+        }
+      ]
+    },
+    {
+      "id": "electrical_panel_lockout",
+      "title": "Electrical Panel Lockout",
+      "category": "Hazard",
+      "description": "Lockout-tagout isolation point ensuring electrical circuits remain de-energized while maintenance is performed.",
+      "imageName": "",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Padlock and isolation hasp",
+          "okText": "Personal lock and hasp physically prevent the isolator from closing",
+          "defectText": "Isolator handle has a tag tied with string but no padlock"
+        },
+        {
+          "label": "Identification tag",
+          "okText": "Danger tag clearly names the authorized worker and reason for isolation",
+          "defectText": "Danger tag is blank and illegible"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "Why is a paper warning tag alone insufficient without a physical padlock on an electrical isolator?",
+          "options": [
+            "A tag does not physically stop someone from switching power back on",
+            "Tags fade quickly in cap-lamp light",
+            "Padlocks conduct stray earth current"
+          ],
+          "correctIndex": 0,
+          "explanation": "Positive physical lockout prevents accidental re-energization while personnel are working on the circuit."
+        },
+        {
+          "prompt": "Who may remove a personal lockout padlock from an electrical panel?",
+          "options": [
+            "Only the person who applied it, or an authorized supervisor following formal clearance rules",
+            "Any crew member who finishes nearby cleanup early",
+            "The haulage operator once the shift ends"
+          ],
+          "correctIndex": 0,
+          "explanation": "Removing another worker's lock risks energizing equipment while someone is still exposed."
+        }
+      ]
+    },
+    {
+      "id": "cap_lamp_charging_rack",
+      "title": "Cap Lamp Charging Rack",
+      "category": "Equipment",
+      "description": "Surface lamp-room station that charges, tracks, and verifies miner cap lamps prior to underground deployment.",
+      "imageName": "",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Charging contacts",
+          "okText": "Contact pins are clean, straight, and free of corrosion",
+          "defectText": "Charging bay contact pin is bent and scorched"
+        },
+        {
+          "label": "Charge status indicator",
+          "okText": "Bay indicator clearly shows full charge before lamp issue",
+          "defectText": "Bay indicator light is dead with no charging output"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "You see scorched or bent charging pins on a Cap Lamp Charging Rack bay. What should you do?",
+          "options": [
+            "Do not use that bay; report it to the lamp-room attendant for repair",
+            "Bend the pin back by hand while the rack is powered on",
+            "Force the lamp onto the bay anyway"
+          ],
+          "correctIndex": 0,
+          "explanation": "Damaged contacts cause poor charging, overheating, and unreliable cap-lamp runtime underground."
+        },
+        {
+          "prompt": "What does a green or full-charge indicator on the rack confirm before shift entry?",
+          "options": [
+            "The lamp battery has completed charging and is ready for testing",
+            "The methane detector inside the helmet is calibrated",
+            "The underground fans are running"
+          ],
+          "correctIndex": 0,
+          "explanation": "Confirming full charge and testing the beam prevents lamp failure mid-shift."
+        }
+      ]
+    },
+    {
+      "id": "emergency_exit_marker",
+      "title": "Emergency Exit Marker",
+      "category": "Emergency",
+      "description": "High-contrast retro-reflective marker guiding escaping personnel along lifelines and outbye escapeways.",
+      "imageName": "",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Reflective surface",
+          "okText": "Marker surface is clean and reflects brightly in weak beam light",
+          "defectText": "Reflective face is coated with thick mud and invisible"
+        },
+        {
+          "label": "Mounting and orientation",
+          "okText": "Marker is securely hung and aligned with the exit direction",
+          "defectText": "Marker has twisted sideways facing the rib wall"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "Why are Emergency Exit Markers made with high-contrast retro-reflective material?",
+          "options": [
+            "So they remain visible through dust and smoke when caught by a cap lamp",
+            "To power emergency sirens along the roadway",
+            "To seal stopping walls against gas leaks"
+          ],
+          "correctIndex": 0,
+          "explanation": "Retro-reflective markers bounce light back toward the miner's helmet beam even when visibility drops."
+        },
+        {
+          "prompt": "You notice a twisted or mud-covered Emergency Exit Marker along your travel route. What should you do?",
+          "options": [
+            "Clean or restore visibility if safe, or report it immediately for correction",
+            "Ignore it because experienced crews know the drift",
+            "Take it down and carry it to the surface"
+          ],
+          "correctIndex": 0,
+          "explanation": "Every marker along an escapeway is a life-saving navigation aid during zero-visibility evacuations."
+        }
+      ]
+    },
+    {
+      "id": "water_spray_system",
+      "title": "Water Spray System",
+      "category": "Emergency",
+      "description": "Suppresses airborne coal dust and provides cooling fire-deluge protection at transfer points and cutting zones.",
+      "imageName": "",
+      "qrEnabled": true,
+      "reviewed": false,
+      "checks": [
+        {
+          "label": "Spray nozzles",
+          "okText": "Nozzles are unobstructed and produce an even mist pattern",
+          "defectText": "Two spray nozzles are clogged with scale and not discharging"
+        },
+        {
+          "label": "Isolation valve and line",
+          "okText": "Supply valve is open and pipe joints are free of major leaks",
+          "defectText": "Supply isolation valve is shut off and hose coupling leaks"
+        }
+      ],
+      "questions": [
+        {
+          "prompt": "Why must clogged nozzles on a Water Spray System be cleared promptly?",
+          "options": [
+            "Dry cutting and transfer points raise explosive coal dust clouds and fire risk",
+            "Blocked nozzles increase illumination along the conveyor",
+            "Clogged sprays make ventilation doors heavier"
+          ],
+          "correctIndex": 0,
+          "explanation": "Active water sprays suppress respirable and explosive coal dust and help cool friction heat sources."
+        },
+        {
+          "prompt": "You find the water supply valve closed on an active transfer point spray bar. What is the right action?",
+          "options": [
+            "Verify why it is closed, restore required spray operation if authorized, and report the issue",
+            "Continue running material dry until shift end",
+            "Remove the spray bar to prevent pressure buildup"
+          ],
+          "correctIndex": 0,
+          "explanation": "Operating dusty transfer points without active suppression exposes the crew to dust and ignition hazards."
+        }
+      ]
+    }
+  ]
+}
