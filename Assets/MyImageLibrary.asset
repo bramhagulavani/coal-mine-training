@@ -148,16 +148,6 @@ MonoBehaviour:
     m_Name: Protective_Eyewear
     m_Texture: {fileID: 0}
   - m_SerializedGuid:
-      m_GuidLow: 5209137742286007165
-      m_GuidHigh: 7612223315582954916
-    m_SerializedTextureGuid:
-      m_GuidLow: 10192808859712902527
-      m_GuidHigh: 12540441699868473753
-    m_Size: {x: 0.25, y: 0.25}
-    m_SpecifySize: 1
-    m_Name: Electrical_Hazard_Warning
-    m_Texture: {fileID: 0}
-  - m_SerializedGuid:
       m_GuidLow: 4963850630744748730
       m_GuidHigh: 13021389653966922166
     m_SerializedTextureGuid:
@@ -175,7 +165,7 @@ MonoBehaviour:
       m_GuidHigh: 18373371356262075739
     m_Size: {x: 0.25, y: 0.25}
     m_SpecifySize: 1
-    m_Name: Miner's_Cap_Lamp
+    m_Name: Miners_Cap_Lamp
     m_Texture: {fileID: 0}
   - m_SerializedGuid:
       m_GuidLow: 5581611689140497367
@@ -216,16 +206,6 @@ MonoBehaviour:
     m_Size: {x: 0.25, y: 0.19165039}
     m_SpecifySize: 1
     m_Name: First_Aid_Kit
-    m_Texture: {fileID: 0}
-  - m_SerializedGuid:
-      m_GuidLow: 4660109341772508170
-      m_GuidHigh: 3539717983666282908
-    m_SerializedTextureGuid:
-      m_GuidLow: 15250350377147400714
-      m_GuidHigh: 11567406546615219064
-    m_Size: {x: 0.25, y: 0.16918945}
-    m_SpecifySize: 1
-    m_Name: Fire_Extinguisher
     m_Texture: {fileID: 0}
   - m_SerializedGuid:
       m_GuidLow: 5007000829356355548

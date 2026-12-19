@@ -282,7 +282,7 @@
       "title": "Electrical Hazard Warning",
       "category": "Signage",
       "description": "Identifies energized switchgear, junction boxes, and high-voltage cable zones where shock and arc risks exist.",
-      "imageName": "Electrical_Hazard_Warning",
+      "imageName": "",
       "qrEnabled": true,
       "reviewed": false,
       "checks": [
@@ -411,7 +411,7 @@
       "title": "Fire Extinguisher",
       "category": "Emergency",
       "description": "Provides first-response fire suppression at underground substations, belt drives, and refuge stations.",
-      "imageName": "Fire_Extinguisher",
+      "imageName": "",
       "qrEnabled": true,
       "reviewed": false,
       "checks": [
