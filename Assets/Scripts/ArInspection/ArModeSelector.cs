@@ -2,6 +2,8 @@ using System;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
+// [PPE]
+using CoalMineVR.ArInspection.Ppe;
 
 namespace CoalMineVR.ArInspection
 {
@@ -22,6 +24,10 @@ namespace CoalMineVR.ArInspection
         private readonly GameObject qrLastBadge;
         private readonly TextMeshProUGUI inspectionStatusLabel;
         private readonly TextMeshProUGUI qrStatusLabel;
+        // [PPE]
+        private readonly Button ppeBtn;
+        private readonly GameObject ppeLastBadge;
+        private readonly TextMeshProUGUI ppeStatusLabel;
 
         public bool IsVisible => root != null && root.activeSelf;
 
@@ -94,13 +100,18 @@ namespace CoalMineVR.ArInspection
 
             qrBtn = BuildModeCard(content, "CardQrScan", InspectionStrings.ModeQrTitle, InspectionStrings.ModeQrDesc,
                 InspectionUiFactory.ColGreen, () => SelectMode(ArScanMode.QrScan, onModeSelected), out qrLastBadge, out qrStatusLabel);
+
+            // [PPE]
+            ppeBtn = BuildModeCard(content, "CardPpeCheck", PpeStrings.CardTitle, PpeStrings.CardDesc,
+                new Color(0.659f, 0.333f, 0.969f, 1f), () => SelectMode(ArScanMode.Ppe, onModeSelected), out ppeLastBadge, out ppeStatusLabel);
         }
 
         private static Button BuildModeCard(Transform parent, string name, string title, string desc, Color accent,
             Action onClick, out GameObject lastUsedBadge, out TextMeshProUGUI statusLabel)
         {
             RectTransform card = InspectionUiFactory.MakeBorderedPanel(name, parent, accent, InspectionUiFactory.ColCard, 3f, true);
-            InspectionUiFactory.AddLayoutElement(card.gameObject, 280f, 300f);
+            // [PPE] Slightly more compact height so 4 cards fit comfortably in portrait & scroll cleanly in landscape
+            InspectionUiFactory.AddLayoutElement(card.gameObject, 236f, 250f);
 
             Image target = card.GetComponent<Image>();
             Button btn = card.gameObject.AddComponent<Button>();
@@ -166,7 +177,11 @@ namespace CoalMineVR.ArInspection
 
         private void SelectMode(ArScanMode mode, Action<ArScanMode> onModeSelected)
         {
-            PlayerPrefs.SetInt(PrefKeyArMode, (int)mode);
+            // [PPE]
+            if (mode == ArScanMode.Ppe)
+                PlayerPrefs.SetString(PrefKeyArMode, "PPE");
+            else
+                PlayerPrefs.SetInt(PrefKeyArMode, (int)mode);
             PlayerPrefs.Save();
             onModeSelected?.Invoke(mode);
         }
@@ -186,10 +201,20 @@ namespace CoalMineVR.ArInspection
             if (qrStatusLabel != null)
                 qrStatusLabel.text = catalogLoaded ? string.Empty : InspectionStrings.UnavailableBadge;
 
-            int saved = PlayerPrefs.GetInt(PrefKeyArMode, 0);
+            // [PPE]
+            string ppeReason;
+            bool ppeAvailable = PpeModeController.IsAvailable(out ppeReason);
+            if (ppeBtn != null) ppeBtn.interactable = ppeAvailable;
+            if (ppeStatusLabel != null)
+                ppeStatusLabel.text = ppeAvailable ? string.Empty : (string.IsNullOrEmpty(ppeReason) ? InspectionStrings.UnavailableBadge : ppeReason);
+
+            string savedStr = PlayerPrefs.GetString(PrefKeyArMode, string.Empty);
+            bool isPpeLast = string.Equals(savedStr, "PPE", StringComparison.OrdinalIgnoreCase);
+            int saved = isPpeLast ? 0 : PlayerPrefs.GetInt(PrefKeyArMode, 0);
             if (quickLastBadge != null) quickLastBadge.SetActive(saved == (int)ArScanMode.QuickScan);
             if (inspectionLastBadge != null) inspectionLastBadge.SetActive(catalogLoaded && saved == (int)ArScanMode.Inspection);
             if (qrLastBadge != null) qrLastBadge.SetActive(catalogLoaded && saved == (int)ArScanMode.QrScan);
+            if (ppeLastBadge != null) ppeLastBadge.SetActive(ppeAvailable && isPpeLast);
         }
 
         public void Hide()

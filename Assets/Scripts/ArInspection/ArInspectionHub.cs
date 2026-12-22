@@ -79,6 +79,8 @@ namespace CoalMineVR.ArInspection
         public Action OnExitQrModeHook;
         public Action<bool> OnFlowVisibilityChanged;
         private QrScannerController qrScanner;
+        // [PPE]
+        private CoalMineVR.ArInspection.Ppe.PpeModeController ppeController;
 
         public CatalogLoadResult Catalog => catalogResult;
         public InspectionEngine Engine => engine;
@@ -137,6 +139,14 @@ namespace CoalMineVR.ArInspection
             sim.Initialize(this, safeAreaRT);
 #endif
 
+            // [PPE]
+            ppeController = gameObject.AddComponent<CoalMineVR.ArInspection.Ppe.PpeModeController>();
+            ppeController.Initialize(this, hubCanvas, safeAreaRT, EnterModeSelector, LoadMainMenu);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            CoalMineVR.ArInspection.Ppe.PpeSimulator ppeSim = gameObject.AddComponent<CoalMineVR.ArInspection.Ppe.PpeSimulator>();
+            ppeSim.Initialize(ppeController, safeAreaRT);
+#endif
+
             EnterModeSelector();
             if (!catalogResult.Loaded)
                 ShowToast(InspectionStrings.CatalogFallbackBanner, 4.0f);
@@ -176,12 +186,16 @@ namespace CoalMineVR.ArInspection
         private void OnDisable()
         {
             ExitQrIfActive();
+            // [PPE]
+            if (ppeController != null) ppeController.StopPpeMode();
             RestoreTrackedImageManager();
         }
 
         private void OnDestroy()
         {
             ExitQrIfActive();
+            // [PPE]
+            if (ppeController != null) ppeController.StopPpeMode();
             RestoreTrackedImageManager();
             if (Instance == this) Instance = null;
         }
@@ -192,6 +206,8 @@ namespace CoalMineVR.ArInspection
         private void EnterModeSelector()
         {
             ExitQrIfActive();
+            // [PPE]
+            if (ppeController != null) ppeController.StopPpeMode();
             RestoreTrackedImageManager();
             engine.CloseActiveItem();
             HideAllOverlays();
@@ -205,6 +221,22 @@ namespace CoalMineVR.ArInspection
         private void OnModeSelected(ArScanMode mode)
         {
             if (mode == ArScanMode.None) return;
+
+            // [PPE]
+            if (mode == ArScanMode.Ppe)
+            {
+                modeSelector.Hide();
+                reportScreen.Hide();
+                HideFlow();
+                ExitQrIfActive();
+                SetTrackedImageManagerEnabled(false);
+                SetClassicHudActive(false);
+                if (inspectionHudRoot != null) inspectionHudRoot.SetActive(false);
+                if (persistentModeBtn != null) persistentModeBtn.gameObject.SetActive(false);
+                currentMode = ArScanMode.Ppe;
+                if (ppeController != null) ppeController.StartPpeMode();
+                return;
+            }
 
             if (mode != ArScanMode.QuickScan && !catalogResult.Loaded)
             {
@@ -326,6 +358,9 @@ namespace CoalMineVR.ArInspection
         // ------------------------------------------------------------------
         private bool HandleTrackedImage(ARTrackedImage img)
         {
+            // [PPE]
+            if (currentMode == ArScanMode.Ppe) return true;
+
             if (!catalogResult.Loaded) return false;
 
             if (currentMode == ArScanMode.None || currentMode == ArScanMode.QrScan)
@@ -408,6 +443,10 @@ namespace CoalMineVR.ArInspection
             if (currentMode == ArScanMode.QuickScan)
                 return false;
 
+            // [PPE]
+            if (currentMode == ArScanMode.Ppe && ppeController != null && ppeController.HandleBackPressed())
+                return true;
+
             if (confirmRoot != null && confirmRoot.activeSelf)
             {
                 HideConfirm();
@@ -449,6 +488,8 @@ namespace CoalMineVR.ArInspection
         private void LoadMainMenu()
         {
             ExitQrIfActive();
+            // [PPE]
+            if (ppeController != null) ppeController.StopPpeMode();
             RestoreTrackedImageManager();
 
             string menuScene = ownerHandler != null && !string.IsNullOrEmpty(ownerHandler.mainMenuSceneName)

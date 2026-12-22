@@ -8,7 +8,9 @@ namespace CoalMineVR.ArInspection
         None = 0,
         QuickScan = 1,
         Inspection = 2,
-        QrScan = 3
+        QrScan = 3,
+        // [PPE]
+        Ppe = 4
     }
 
     public enum ItemFlowStep
