@@ -18,7 +18,7 @@ namespace CoalMineVR.ArInspection.Ppe
         private struct LetterboxRotateNchwJob : IJobParallelFor
         {
             [ReadOnly] public NativeArray<byte> srcRgba;
-            [WriteOnly, Unity.Collections.LowLevel.Unsafe.NativeDisableParallelForRestriction]
+            [WriteOnly, NativeDisableParallelForRestriction]
             public NativeArray<float> dstNchw;
 
             public int srcW;
@@ -83,13 +83,17 @@ namespace CoalMineVR.ArInspection.Ppe
                 float sx = sxNorm * srcW - 0.5f;
                 float sy = syNorm * srcH - 0.5f;
 
-                int x0 = Mathf.Clamp(Mathf.FloorToInt(sx), 0, srcW - 1);
-                int y0 = Mathf.Clamp(Mathf.FloorToInt(sy), 0, srcH - 1);
-                int x1 = Mathf.Clamp(x0 + 1, 0, srcW - 1);
-                int y1 = Mathf.Clamp(y0 + 1, 0, srcH - 1);
+                int x0 = (int)sx;
+                if (x0 < 0) x0 = 0; else if (x0 >= srcW) x0 = srcW - 1;
+                int y0 = (int)sy;
+                if (y0 < 0) y0 = 0; else if (y0 >= srcH) y0 = srcH - 1;
+                int x1 = x0 + 1 < srcW ? x0 + 1 : srcW - 1;
+                int y1 = y0 + 1 < srcH ? y0 + 1 : srcH - 1;
 
-                float fx = Mathf.Clamp01(sx - x0);
-                float fy = Mathf.Clamp01(sy - y0);
+                float fx = sx - x0;
+                if (fx < 0f) fx = 0f; else if (fx > 1f) fx = 1f;
+                float fy = sy - y0;
+                if (fy < 0f) fy = 0f; else if (fy > 1f) fy = 1f;
 
                 int p00 = (y0 * srcW + x0) * 4;
                 int p10 = (y0 * srcW + x1) * 4;
