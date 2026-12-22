@@ -111,13 +111,21 @@ namespace CoalMineVR.ArInspection.Ppe.Editor
                     Texture2D tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
                     try
                     {
-                        tex.LoadImage(File.ReadAllBytes(imgPath));
+                        // markNonReadable=false keeps CPU access even when JPEG decodes to RGB24; GetPixels32() returns RGBA Color32 bottom-up.
+                        if (!tex.LoadImage(File.ReadAllBytes(imgPath), false))
+                        {
+                            mismatches++;
+                            Debug.LogError("[PPE][Parity] Failed to decode image: " + imgPath);
+                            continue;
+                        }
                         int w = tex.width;
                         int h = tex.height;
                         Color32[] pixels = tex.GetPixels32();
-                        NativeArray<byte> rgba = new NativeArray<byte>(w * h * 4, Allocator.Temp);
+                        // TempJob is required because PpePreprocessor schedules LetterboxRotateNchwJob via IJobParallelFor.
+                        NativeArray<byte> rgba = new NativeArray<byte>(w * h * 4, Allocator.TempJob);
                         try
                         {
+                            // Flip Y so row 0 is the top of the image, matching PIL / 05_parity_cases.py top-down coordinates.
                             for (int y = 0; y < h; y++)
                             {
                                 int srcRow = (h - 1 - y) * w;

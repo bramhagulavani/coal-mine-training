@@ -125,8 +125,19 @@ namespace CoalMineVR.ArInspection.Ppe
 
         public NativeArray<float> NchwBuffer => nchwBuffer;
 
+        /// <summary>
+        /// Rotates, mirrors, letterboxes, and normalizes top-down RGBA32 bytes into NCHW floats.
+        /// Note: <paramref name="srcRgba"/> must use Allocator.TempJob or Allocator.Persistent (never Allocator.Temp)
+        /// because LetterboxRotateNchwJob is scheduled via the Unity Job System.
+        /// </summary>
         public LetterboxParams Preprocess(NativeArray<byte> srcRgba, int srcW, int srcH, int rotationDeg, bool mirrorX, int inputSize)
         {
+            if (!srcRgba.IsCreated)
+                throw new ArgumentException("srcRgba NativeArray is not created. Allocate with TempJob or Persistent (never Temp).", nameof(srcRgba));
+            int expectedBytes = srcW * srcH * 4;
+            if (srcW <= 0 || srcH <= 0 || srcRgba.Length < expectedBytes)
+                throw new ArgumentException($"srcRgba length ({srcRgba.Length}) is smaller than required {srcW}x{srcH}x4 ({expectedBytes}).", nameof(srcRgba));
+
             int rot = PpeGeometry.NormalizeRotation(rotationDeg);
             if (srcW != cachedSrcW || srcH != cachedSrcH || rot != cachedRot || inputSize != cachedInputSize)
             {

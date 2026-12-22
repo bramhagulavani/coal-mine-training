@@ -80,6 +80,7 @@ namespace CoalMineVR.ArInspection.Ppe.Editor
                             }
 
                             HashSet<string> modelClassSet = new HashSet<string>(info.classes, StringComparer.OrdinalIgnoreCase);
+                            List<string> missingNegativeClasses = new List<string>();
                             for (int i = 0; i < cfgRes.Config.ppeTypes.Length; i++)
                             {
                                 PpeTypeConfig pt = cfgRes.Config.ppeTypes[i];
@@ -96,9 +97,14 @@ namespace CoalMineVR.ArInspection.Ppe.Editor
                                     for (int n = 0; n < pt.negativeClasses.Length; n++)
                                     {
                                         if (!modelClassSet.Contains(pt.negativeClasses[n]))
-                                            warnings.Add("PPE type '" + pt.id + "' negative class '" + pt.negativeClasses[n] + "' not in model classes.");
+                                            missingNegativeClasses.Add(pt.negativeClasses[n]);
                                     }
                                 }
+                            }
+                            if (missingNegativeClasses.Count > 0)
+                            {
+                                summary.AppendLine("Negative classes configured but not in the model: not used (" +
+                                                   string.Join(", ", missingNegativeClasses) + ")");
                             }
                         }
                     }
