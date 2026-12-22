@@ -2,9 +2,10 @@
 import argparse
 from datetime import datetime, timezone
 import json
+import math
 import shutil
 from pathlib import Path
-from typing import List, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 import numpy as np
 import onnx
@@ -91,6 +92,32 @@ def verify_onnx(onnx_path: Path, pt_model: YOLO, class_names: List[str], imgsz: 
     return ops
 
 
+def safe_threshold(val, default: float = 0.40) -> float:
+    try:
+        f = float(val)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(f):
+        return default
+    return float(min(1.0, max(0.0, round(f, 4))))
+
+
+def build_threshold_entries(
+    model_classes: List[str],
+    threshold_map: Dict[str, float],
+    zero_instance_classes: Optional[Set[str]] = None,
+) -> List[dict]:
+    zeros = zero_instance_classes or set()
+    entries = []
+    for cname in model_classes:
+        if cname in zeros:
+            val = 1.0
+        else:
+            val = safe_threshold(threshold_map.get(cname, 0.40), 0.40)
+        entries.append({"className": cname, "value": val})
+    return entries
+
+
 def main() -> int:
     root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description="Export YOLO11 model to ONNX and build ppe_model_info.json.")
@@ -135,23 +162,26 @@ def main() -> int:
 
     verify_onnx(out_onnx, model, model_classes, args.imgsz, sample_path)
 
-    # Load per-class thresholds if available (never from config order; match by model class name)
+    # Load per-class thresholds & zero-instance flags if available (never allow NaN/Inf in Unity JSON)
     threshold_map = {}
     thresh_file = root / "reports" / "thresholds.json"
     if not args.bootstrap and thresh_file.exists():
         threshold_map = json.loads(thresh_file.read_text(encoding="utf-8"))
 
-    threshold_entries = [
-        {"className": cname, "value": float(threshold_map.get(cname, 0.40))}
-        for cname in model_classes
-    ]
-
+    zero_instance_classes: Set[str] = set()
     metrics_summary = ""
     metrics_file = root / "reports" / "metrics.json"
     if not args.bootstrap and metrics_file.exists():
         mdata = json.loads(metrics_file.read_text(encoding="utf-8"))
+        for crow in mdata.get("classes", []):
+            if int(crow.get("instances", 0)) <= 0 and crow.get("className"):
+                zero_instance_classes.add(str(crow["className"]))
         ov = mdata.get("overall", {})
-        metrics_summary = f"split={ov.get('split', '?')} mAP50={ov.get('mAP50', 0)} mAP50-95={ov.get('mAP50_95', 0)}"
+        map50 = safe_threshold(ov.get("mAP50", 0.0), 0.0)
+        map5095 = safe_threshold(ov.get("mAP50_95", 0.0), 0.0)
+        metrics_summary = f"split={ov.get('split', '?')} mAP50={map50} mAP50-95={map5095}"
+
+    threshold_entries = build_threshold_entries(model_classes, threshold_map, zero_instance_classes)
 
     ds_report_path = root / "datasets" / "ppe_merged" / "dataset_report.md"
     info = {
@@ -168,7 +198,7 @@ def main() -> int:
     }
 
     info_path = out_onnx.parent / "ppe_model_info.json"
-    info_path.write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+    info_path.write_text(json.dumps(info, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     print(f"[OK] Exported {out_onnx} and {info_path} ({len(model_classes)} classes, isBootstrap={args.bootstrap})")
     return 0
 

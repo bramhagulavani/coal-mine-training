@@ -42,7 +42,9 @@ def generate_synthetic_dataset(out_dir: Path, num_images: int = 30, seed: int = 
             if i % 4 == 0:
                 lines.append("5 0.150000 0.800000 0.100000 0.100000")  # unmapped 'tool'
             if i == 1:
-                lines.append("1 0.200000 0.200000 0.010000 0.010000")  # degenerate <0.001 area
+                lines.append("1 0.200000 0.200000 0.003000 0.004000")  # < 2 px at 320x240 (0.96x0.96 px) -> degenerate
+            if i == 3:
+                lines.append("5 0.100000 0.100000 0.002000 0.002000")  # tiny unmapped 'tool' -> must count as unmapped only
 
         img_path = images_dir / f"syn_{i:03d}.png"
         if duplicate_first and i == 2 and first_img_bytes is not None:
