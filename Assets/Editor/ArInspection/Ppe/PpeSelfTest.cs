@@ -208,10 +208,11 @@ namespace CoalMineVR.ArInspection.Ppe.Editor
             for (int i = 0; i < 7; i++) s = ev.Evaluate(both, 2, i * 0.1);
             if (s.items[0].status != PpeItemStatus.Confirmed) return false;
 
-            // 6 absent frames: at 3 absent frames (present=4 > dropCount=3) MUST stay Confirmed!
+            // 6 absent frames leave 4/10 present (> dropCount=3), so it must stay Confirmed
             for (int i = 7; i < 13; i++) s = ev.Evaluate(onlyPerson, 1, i * 0.1);
-            // Present count in last 10: frames 3..6 = 4 (still > 3) until 7th absent frame drops present to 3
-            s = ev.Evaluate(onlyPerson, 1, 1.3); // present=3 <= dropCount=3 -> unconfirmed
+            if (s.items[0].status != PpeItemStatus.Confirmed) return false;
+            // 7th absent frame drops to 3/10 present (<= dropCount=3) -> unconfirmed
+            s = ev.Evaluate(onlyPerson, 1, 1.3);
             return s.items[0].status != PpeItemStatus.Confirmed;
         }
 

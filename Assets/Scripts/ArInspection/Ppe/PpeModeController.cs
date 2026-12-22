@@ -541,6 +541,7 @@ namespace CoalMineVR.ArInspection.Ppe
                     " | Backend=" + rec.backendType;
 
                 sync.LogEvent("ppe_check", "ppe_summary", title, detail, cleared ? "info" : "warning", 0);
+                sync.TriggerManualSync();
             }
             catch (Exception ex)
             {
