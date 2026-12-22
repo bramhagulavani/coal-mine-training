@@ -46,11 +46,12 @@ def main() -> int:
         unity_parity_dir = repo_root / "Assets" / "Editor" / "ArInspection" / "Ppe" / "ParityData"
         unity_parity_dir.mkdir(parents=True, exist_ok=True)
         copied = 0
+        # Copy only top-level downscaled parity images and parity_cases.json (skip test_images/originals/)
         for p in sorted(parity_src.iterdir()):
             if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png", ".bmp", ".json"}:
                 shutil.copy2(p, unity_parity_dir / p.name)
                 copied += 1
-        print(f"[Install] Copied {copied} parity file(s) -> {unity_parity_dir}")
+        print(f"[Install] Copied {copied} downscaled parity file(s) (excluding originals/) -> {unity_parity_dir}")
 
     print("Now open Unity so it imports the model")
     return 0

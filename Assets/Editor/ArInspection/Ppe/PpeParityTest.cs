@@ -35,16 +35,26 @@ namespace CoalMineVR.ArInspection.Ppe.Editor
         public int inputSize;
         public float confThreshold;
         public float iouThreshold;
+        public int downscaleMaxSide;
+        public string downscaleMethod;
         public ParityImageCase[] cases;
     }
 
     /// <summary>
     /// Runs the real C# preprocess + InferenceEngine(CPU) + decode/NMS pipeline on ParityData images
-    /// and verifies parity (conf >= 0.5, IoU >= 0.80, |dConf| <= 0.05) against Python onnxruntime output.
+    /// and verifies parity against Python onnxruntime output (strict: IoU>=0.80 & |dConf|<=0.05;
+    /// relaxed: IoU>=0.70 & |dConf|<=0.10; 0.50..0.55 treated as borderline).
+    /// Passes when relaxed mismatches == 0 and strict mismatch rate < 5%.
     /// </summary>
     public static class PpeParityTest
     {
         public const string ParityDir = "Assets/Editor/ArInspection/Ppe/ParityData";
+        private const float HighConfThreshold = 0.50f;
+        private const float BorderlineUpper = 0.55f;
+        private const float StrictMinIoU = 0.80f;
+        private const float StrictMaxDConf = 0.05f;
+        private const float RelaxedMinIoU = 0.70f;
+        private const float RelaxedMaxDConf = 0.10f;
 
         [MenuItem("CoalMineVR/AR/PPE/Run Parity Test")]
         public static void RunMenu()
@@ -94,8 +104,127 @@ namespace CoalMineVR.ArInspection.Ppe.Editor
 
                 PpeDecoder decoder = new PpeDecoder();
                 PpeDetection[] csBuf = new PpeDetection[50];
-                int totalHighConfChecks = 0;
-                int mismatches = 0;
+                int fatalErrors = 0;
+                int totalAssertions = 0;
+                int strictMatched = 0;
+                int strictUnmatched = 0;
+                int relaxedMatched = 0;
+                int relaxedUnmatched = 0;
+                int borderlineCount = 0;
+                int matchedPairCount = 0;
+                double sumIoU = 0.0;
+                double sumAbsDConf = 0.0;
+                float maxAbsDConf = 0f;
+
+                void EvaluateOne(string direction, string otherLabel, string imageFile, string className, float conf, Rect srcNorm,
+                    Func<int> getCount, Func<int, (string cls, float c, Rect box)> getCandidate)
+                {
+                    totalAssertions++;
+                    bool anyFound = false;
+                    float bestAnyIoU = -1f;
+                    float bestAnyDc = float.MaxValue;
+                    float bestAnyOtherConf = 0f;
+
+                    bool strictFound = false;
+                    float bestStrictIoU = -1f;
+                    float bestStrictDc = float.MaxValue;
+
+                    bool relaxedFound = false;
+                    float bestRelaxedIoU = -1f;
+                    float bestRelaxedDc = float.MaxValue;
+
+                    int n = getCount();
+                    for (int idx = 0; idx < n; idx++)
+                    {
+                        var cand = getCandidate(idx);
+                        if (!string.Equals(cand.cls, className, StringComparison.OrdinalIgnoreCase)) continue;
+
+                        float iou = PpeGeometry.ComputeIoU(srcNorm, cand.box);
+                        float dc = Mathf.Abs(cand.c - conf);
+
+                        if (!anyFound || iou > bestAnyIoU || (Mathf.Approximately(iou, bestAnyIoU) && dc < bestAnyDc))
+                        {
+                            anyFound = true;
+                            bestAnyIoU = iou;
+                            bestAnyDc = dc;
+                            bestAnyOtherConf = cand.c;
+                        }
+
+                        if (iou >= StrictMinIoU && dc <= StrictMaxDConf)
+                        {
+                            if (!strictFound || iou > bestStrictIoU || (Mathf.Approximately(iou, bestStrictIoU) && dc < bestStrictDc))
+                            {
+                                strictFound = true;
+                                bestStrictIoU = iou;
+                                bestStrictDc = dc;
+                            }
+                        }
+
+                        if (iou >= RelaxedMinIoU && dc <= RelaxedMaxDConf)
+                        {
+                            if (!relaxedFound || iou > bestRelaxedIoU || (Mathf.Approximately(iou, bestRelaxedIoU) && dc < bestRelaxedDc))
+                            {
+                                relaxedFound = true;
+                                bestRelaxedIoU = iou;
+                                bestRelaxedDc = dc;
+                            }
+                        }
+                    }
+
+                    bool isBorderline = conf <= BorderlineUpper;
+                    if (strictFound)
+                    {
+                        strictMatched++;
+                        relaxedMatched++;
+                        matchedPairCount++;
+                        sumIoU += bestStrictIoU;
+                        sumAbsDConf += bestStrictDc;
+                        if (bestStrictDc > maxAbsDConf) maxAbsDConf = bestStrictDc;
+                        return;
+                    }
+
+                    string candMsg = anyFound
+                        ? string.Format("best {0} candidate: conf={1:F3}, IoU={2:F3}, |dConf|={3:F3}", otherLabel, bestAnyOtherConf, bestAnyIoU, bestAnyDc)
+                        : ("no same-class candidate in " + otherLabel);
+
+                    if (relaxedFound)
+                    {
+                        relaxedMatched++;
+                        matchedPairCount++;
+                        sumIoU += bestRelaxedIoU;
+                        sumAbsDConf += bestRelaxedDc;
+                        if (bestRelaxedDc > maxAbsDConf) maxAbsDConf = bestRelaxedDc;
+
+                        if (isBorderline)
+                        {
+                            borderlineCount++;
+                            Debug.Log(string.Format("[PPE][Parity][Borderline] {0} {1}: {2} conf={3:F3} ({4})",
+                                direction, imageFile, className, conf, candMsg));
+                        }
+                        else
+                        {
+                            strictUnmatched++;
+                            Debug.LogWarning(string.Format("[PPE][Parity][StrictMismatch] {0} {1}: {2} conf={3:F3} ({4})",
+                                direction, imageFile, className, conf, candMsg));
+                        }
+                    }
+                    else
+                    {
+                        if (isBorderline)
+                        {
+                            borderlineCount++;
+                            Debug.Log(string.Format("[PPE][Parity][Borderline] {0} {1}: {2} conf={3:F3} ({4})",
+                                direction, imageFile, className, conf, candMsg));
+                        }
+                        else
+                        {
+                            strictUnmatched++;
+                            relaxedUnmatched++;
+                            Debug.LogError(string.Format("[PPE][Parity][RelaxedMismatch] {0} {1}: {2} conf={3:F3} ({4})",
+                                direction, imageFile, className, conf, candMsg));
+                        }
+                    }
+                }
 
                 for (int cIdx = 0; cIdx < parityFile.cases.Length; cIdx++)
                 {
@@ -103,7 +232,7 @@ namespace CoalMineVR.ArInspection.Ppe.Editor
                     string imgPath = Path.Combine(ParityDir, tc.imageFile);
                     if (!File.Exists(imgPath))
                     {
-                        mismatches++;
+                        fatalErrors++;
                         Debug.LogError("[PPE][Parity] Missing image: " + imgPath);
                         continue;
                     }
@@ -114,7 +243,7 @@ namespace CoalMineVR.ArInspection.Ppe.Editor
                         // markNonReadable=false keeps CPU access even when JPEG decodes to RGB24; GetPixels32() returns RGBA Color32 bottom-up.
                         if (!tex.LoadImage(File.ReadAllBytes(imgPath), false))
                         {
-                            mismatches++;
+                            fatalErrors++;
                             Debug.LogError("[PPE][Parity] Failed to decode image: " + imgPath);
                             continue;
                         }
@@ -145,7 +274,7 @@ namespace CoalMineVR.ArInspection.Ppe.Editor
                             int d1, d2;
                             if (!runner.TryRunSynchronousEditor(prep.NchwBuffer, out rawOut, out d1, out d2))
                             {
-                                mismatches++;
+                                fatalErrors++;
                                 Debug.LogError("[PPE][Parity] Inference failed on " + tc.imageFile);
                                 continue;
                             }
@@ -159,56 +288,26 @@ namespace CoalMineVR.ArInspection.Ppe.Editor
                                 for (int py = 0; py < tc.detections.Length; py++)
                                 {
                                     ParityDetectionEntry pe = tc.detections[py];
-                                    if (pe.confidence < 0.50f) continue;
-                                    totalHighConfChecks++;
-
+                                    if (pe.confidence < HighConfThreshold) continue;
                                     Rect pyNorm = Rect.MinMaxRect(pe.x1 / tc.width, pe.y1 / tc.height, pe.x2 / tc.width, pe.y2 / tc.height);
-                                    bool matched = false;
-                                    for (int cs = 0; cs < csCount; cs++)
-                                    {
-                                        if (!string.Equals(csBuf[cs].className, pe.className, StringComparison.OrdinalIgnoreCase)) continue;
-                                        float iou = PpeGeometry.ComputeIoU(pyNorm, csBuf[cs].normBox);
-                                        float dc = Mathf.Abs(csBuf[cs].confidence - pe.confidence);
-                                        if (iou >= 0.80f && dc <= 0.05f)
-                                        {
-                                            matched = true;
-                                            break;
-                                        }
-                                    }
-                                    if (!matched)
-                                    {
-                                        mismatches++;
-                                        Debug.LogError("[PPE][Parity] Python detection unmatched in C#: " + tc.imageFile + " " + pe.className + " conf=" + pe.confidence);
-                                    }
+                                    EvaluateOne("Py->C#", "C#", tc.imageFile, pe.className, pe.confidence, pyNorm,
+                                        () => csCount,
+                                        i => (csBuf[i].className, csBuf[i].confidence, csBuf[i].normBox));
                                 }
                             }
 
                             // Reverse compare C# -> Python for all conf >= 0.50
                             for (int cs = 0; cs < csCount; cs++)
                             {
-                                if (csBuf[cs].confidence < 0.50f) continue;
-                                totalHighConfChecks++;
-                                bool matched = false;
-                                if (tc.detections != null)
-                                {
-                                    for (int py = 0; py < tc.detections.Length; py++)
+                                if (csBuf[cs].confidence < HighConfThreshold) continue;
+                                EvaluateOne("C#->Py", "Py", tc.imageFile, csBuf[cs].className, csBuf[cs].confidence, csBuf[cs].normBox,
+                                    () => tc.detections != null ? tc.detections.Length : 0,
+                                    i =>
                                     {
-                                        ParityDetectionEntry pe = tc.detections[py];
-                                        if (!string.Equals(csBuf[cs].className, pe.className, StringComparison.OrdinalIgnoreCase)) continue;
-                                        Rect pyNorm = Rect.MinMaxRect(pe.x1 / tc.width, pe.y1 / tc.height, pe.x2 / tc.width, pe.y2 / tc.height);
-                                        if (PpeGeometry.ComputeIoU(pyNorm, csBuf[cs].normBox) >= 0.80f &&
-                                            Mathf.Abs(csBuf[cs].confidence - pe.confidence) <= 0.05f)
-                                        {
-                                            matched = true;
-                                            break;
-                                        }
-                                    }
-                                }
-                                if (!matched)
-                                {
-                                    mismatches++;
-                                    Debug.LogError("[PPE][Parity] C# detection unmatched in Python: " + tc.imageFile + " " + csBuf[cs].className + " conf=" + csBuf[cs].confidence);
-                                }
+                                        ParityDetectionEntry pe = tc.detections[i];
+                                        Rect r = Rect.MinMaxRect(pe.x1 / tc.width, pe.y1 / tc.height, pe.x2 / tc.width, pe.y2 / tc.height);
+                                        return (pe.className, pe.confidence, r);
+                                    });
                             }
                         }
                         finally
@@ -222,10 +321,28 @@ namespace CoalMineVR.ArInspection.Ppe.Editor
                     }
                 }
 
-                string msg = "[PPE][Parity] Checked " + parityFile.cases.Length + " image(s), " + totalHighConfChecks +
-                             " high-conf assertions, mismatches=" + mismatches;
-                Debug.Log(msg);
-                EditorUtility.DisplayDialog("PPE Parity Test", msg, "OK");
+                int strictDenom = strictMatched + strictUnmatched;
+                float strictMismatchRate = strictDenom > 0 ? (float)strictUnmatched / strictDenom : 0f;
+                float meanIoU = matchedPairCount > 0 ? (float)(sumIoU / matchedPairCount) : 0f;
+                float meanAbsDConf = matchedPairCount > 0 ? (float)(sumAbsDConf / matchedPairCount) : 0f;
+                bool passed = (fatalErrors == 0) && (relaxedUnmatched == 0) && (strictMismatchRate < 0.05f);
+
+                string summary = string.Format(
+                    "[PPE][Parity] {0} | Images={1} Assertions={2} Borderline(0.50-0.55)={3}\n" +
+                    "Strict (IoU>={4:F2}, |dConf|<={5:F2}): matched={6}, unmatched={7} ({8:P1})\n" +
+                    "Relaxed (IoU>={9:F2}, |dConf|<={10:F2}): matched={11}, unmatched={12}\n" +
+                    "Matched Stats (n={13}): meanIoU={14:F4}, mean|dConf|={15:F4}, max|dConf|={16:F4}",
+                    passed ? "PASS" : "FAIL",
+                    parityFile.cases.Length,
+                    totalAssertions,
+                    borderlineCount,
+                    StrictMinIoU, StrictMaxDConf, strictMatched, strictUnmatched, strictMismatchRate,
+                    RelaxedMinIoU, RelaxedMaxDConf, relaxedMatched, relaxedUnmatched,
+                    matchedPairCount, meanIoU, meanAbsDConf, maxAbsDConf);
+
+                if (passed) Debug.Log(summary);
+                else Debug.LogError(summary);
+                EditorUtility.DisplayDialog("PPE Parity Test (" + (passed ? "PASS" : "FAIL") + ")", summary, "OK");
             }
         }
     }

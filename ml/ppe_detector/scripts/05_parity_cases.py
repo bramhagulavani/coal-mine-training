@@ -1,14 +1,43 @@
-"""Generate parity_cases.json from ml/ppe_detector/test_images/ using onnxruntime."""
+"""Generate parity_cases.json from ml/ppe_detector/test_images/ using onnxruntime.
+
+First downscales originals (archived in test_images/originals/) to max side == input_size
+using a fixed PIL.Image.BILINEAR filter so on-device XRCpuImage downscaling is mirrored
+and both Python and Unity read the exact same pre-downscaled image files.
+"""
 import argparse
 import json
+import shutil
 from pathlib import Path
 from typing import List
 
 import numpy as np
 import onnxruntime as ort
-from PIL import Image
+from PIL import Image, ImageOps
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp"}
+DOWNSCALE_METHOD_NAME = "PIL.Image.BILINEAR"
+
+
+def downscale_to_max_side(src_path: Path, dst_path: Path, max_side: int) -> tuple[int, int, int, int]:
+    """Loads original image, applies EXIF orientation if present, downscales long side to max_side with PIL.Image.BILINEAR, and saves dst_path."""
+    with Image.open(src_path) as raw_img:
+        img = ImageOps.exif_transpose(raw_img).convert("RGB")
+        orig_w, orig_h = img.size
+        longest = max(orig_w, orig_h)
+        if max_side > 0 and longest > max_side:
+            scale = max_side / float(longest)
+            new_w = max(1, int(round(orig_w * scale)))
+            new_h = max(1, int(round(orig_h * scale)))
+            resized = img.resize((new_w, new_h), Image.BILINEAR)
+        else:
+            new_w, new_h = orig_w, orig_h
+            resized = img
+
+        if dst_path.suffix.lower() in {".jpg", ".jpeg"}:
+            resized.save(dst_path, quality=95, subsampling=0)
+        else:
+            resized.save(dst_path)
+    return orig_w, orig_h, new_w, new_h
 
 
 def letterbox_rgb_nchw(img: Image.Image, target_size: int):
@@ -131,24 +160,46 @@ def main() -> int:
     in_name = sess.get_inputs()[0].name
 
     images_dir.mkdir(parents=True, exist_ok=True)
-    img_files = sorted(p for p in images_dir.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS)
+    originals_dir = images_dir / "originals"
+    originals_dir.mkdir(parents=True, exist_ok=True)
+
+    # Preserve originals in test_images/originals/ cleanly on both initial run and re-runs
+    for top_file in sorted(p for p in images_dir.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS):
+        orig_target = originals_dir / top_file.name
+        if not orig_target.exists():
+            shutil.move(str(top_file), str(orig_target))
+
+    orig_files = sorted(p for p in originals_dir.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTS)
     cases = []
-    for img_path in img_files:
-        with Image.open(img_path) as pil_img:
+    for orig_path in orig_files:
+        parity_img_path = images_dir / orig_path.name
+        orig_w, orig_h, ds_w, ds_h = downscale_to_max_side(orig_path, parity_img_path, input_size)
+
+        # Compute Python reference from the exact saved downscaled file that Unity will load
+        with Image.open(parity_img_path) as pil_img:
             src_w, src_h = pil_img.size
             nchw, scale, pad_x, pad_y = letterbox_rgb_nchw(pil_img, input_size)
         out = sess.run(None, {in_name: nchw})[0]
         dets = decode_and_nms(out, classes, src_w, src_h, scale, pad_x, pad_y)
         cases.append({
-            "imageFile": img_path.name,
+            "imageFile": parity_img_path.name,
             "width": src_w,
             "height": src_h,
+            "originalWidth": orig_w,
+            "originalHeight": orig_h,
             "inputSize": input_size,
             "detections": dets,
         })
-        print(f"[Parity] {img_path.name}: {len(dets)} detections (conf>=0.35)")
+        print(f"[Parity] {parity_img_path.name}: {orig_w}x{orig_h} -> {ds_w}x{ds_h} ({DOWNSCALE_METHOD_NAME}), {len(dets)} detections (conf>=0.35)")
 
-    payload = {"inputSize": input_size, "confThreshold": 0.35, "iouThreshold": 0.45, "cases": cases}
+    payload = {
+        "inputSize": input_size,
+        "confThreshold": 0.35,
+        "iouThreshold": 0.45,
+        "downscaleMaxSide": input_size,
+        "downscaleMethod": DOWNSCALE_METHOD_NAME,
+        "cases": cases,
+    }
     Path(args.out).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(f"[OK] Wrote {len(cases)} parity case(s) to {args.out}")
     return 0
