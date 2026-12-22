@@ -1,0 +1,54 @@
+{
+  "modelFile": "ppe_model",
+  "inputSize": 640,
+  "classes": [
+    "person",
+    "helmet",
+    "vest",
+    "gloves",
+    "boots",
+    "glasses",
+    "ear_protection",
+    "face_mask"
+  ],
+  "thresholds": [
+    {
+      "className": "person",
+      "value": 0.4
+    },
+    {
+      "className": "helmet",
+      "value": 0.4
+    },
+    {
+      "className": "vest",
+      "value": 0.4
+    },
+    {
+      "className": "gloves",
+      "value": 0.4
+    },
+    {
+      "className": "boots",
+      "value": 0.4
+    },
+    {
+      "className": "glasses",
+      "value": 0.4
+    },
+    {
+      "className": "ear_protection",
+      "value": 1.0
+    },
+    {
+      "className": "face_mask",
+      "value": 1.0
+    }
+  ],
+  "isBootstrap": false,
+  "opset": 15,
+  "ultralyticsVersion": "8.4.253",
+  "exportedAtUtc": "2026-12-22T07:10:10Z",
+  "datasetReport": "C:\\Users\\Bramha\\CoalMineVR\\ml\\ppe_detector\\datasets\\ppe_merged\\dataset_report.md",
+  "metricsSummary": "split=test mAP50=0.8603 mAP50-95=0.6493"
+}

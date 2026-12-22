@@ -1,0 +1,563 @@
+{
+  "inputSize": 640,
+  "confThreshold": 0.35,
+  "iouThreshold": 0.45,
+  "downscaleMaxSide": 640,
+  "downscaleMethod": "PIL.Image.BILINEAR",
+  "cases": [
+    {
+      "imageFile": "source-00f1fbfd9c8193a3c5a071512cf8c0a7.jpg",
+      "width": 640,
+      "height": 480,
+      "originalWidth": 2048,
+      "originalHeight": 1536,
+      "inputSize": 640,
+      "detections": [
+        {
+          "className": "person",
+          "confidence": 0.96767,
+          "x1": 229.2,
+          "y1": 128.9,
+          "x2": 352.0,
+          "y2": 449.56
+        },
+        {
+          "className": "boots",
+          "confidence": 0.55529,
+          "x1": 295.51,
+          "y1": 348.33,
+          "x2": 309.48,
+          "y2": 372.88
+        },
+        {
+          "className": "boots",
+          "confidence": 0.44643,
+          "x1": 283.84,
+          "y1": 409.41,
+          "x2": 306.7,
+          "y2": 446.09
+        }
+      ]
+    },
+    {
+      "imageFile": "source-150feca69395fa769adccdc8e157e935.jpg",
+      "width": 640,
+      "height": 425,
+      "originalWidth": 2048,
+      "originalHeight": 1360,
+      "inputSize": 640,
+      "detections": [
+        {
+          "className": "person",
+          "confidence": 0.81673,
+          "x1": 225.27,
+          "y1": 200.41,
+          "x2": 232.6,
+          "y2": 223.01
+        },
+        {
+          "className": "person",
+          "confidence": 0.7915,
+          "x1": 296.87,
+          "y1": 204.92,
+          "x2": 304.98,
+          "y2": 229.37
+        },
+        {
+          "className": "person",
+          "confidence": 0.75573,
+          "x1": 57.44,
+          "y1": 264.29,
+          "x2": 68.92,
+          "y2": 291.94
+        },
+        {
+          "className": "person",
+          "confidence": 0.64746,
+          "x1": 340.3,
+          "y1": 210.67,
+          "x2": 350.06,
+          "y2": 239.03
+        },
+        {
+          "className": "vest",
+          "confidence": 0.49253,
+          "x1": 340.47,
+          "y1": 214.08,
+          "x2": 348.73,
+          "y2": 225.63
+        }
+      ]
+    },
+    {
+      "imageFile": "source-17e8cd16e406c9f394f05f7ec1b33947.jpg",
+      "width": 640,
+      "height": 427,
+      "originalWidth": 1536,
+      "originalHeight": 1024,
+      "inputSize": 640,
+      "detections": [
+        {
+          "className": "person",
+          "confidence": 0.95614,
+          "x1": 284.92,
+          "y1": 109.12,
+          "x2": 366.83,
+          "y2": 330.9
+        },
+        {
+          "className": "person",
+          "confidence": 0.95367,
+          "x1": 400.75,
+          "y1": 137.78,
+          "x2": 483.92,
+          "y2": 365.67
+        },
+        {
+          "className": "person",
+          "confidence": 0.95266,
+          "x1": 175.31,
+          "y1": 123.36,
+          "x2": 265.76,
+          "y2": 346.71
+        },
+        {
+          "className": "helmet",
+          "confidence": 0.92296,
+          "x1": 204.32,
+          "y1": 122.05,
+          "x2": 238.59,
+          "y2": 147.28
+        },
+        {
+          "className": "helmet",
+          "confidence": 0.91509,
+          "x1": 432.37,
+          "y1": 136.2,
+          "x2": 463.85,
+          "y2": 163.06
+        },
+        {
+          "className": "vest",
+          "confidence": 0.91098,
+          "x1": 193.54,
+          "y1": 154.99,
+          "x2": 249.37,
+          "y2": 231.81
+        },
+        {
+          "className": "vest",
+          "confidence": 0.90935,
+          "x1": 300.49,
+          "y1": 141.47,
+          "x2": 354.61,
+          "y2": 215.68
+        },
+        {
+          "className": "helmet",
+          "confidence": 0.89703,
+          "x1": 313.87,
+          "y1": 108.27,
+          "x2": 338.61,
+          "y2": 133.52
+        },
+        {
+          "className": "vest",
+          "confidence": 0.8946,
+          "x1": 415.55,
+          "y1": 172.5,
+          "x2": 476.03,
+          "y2": 254.69
+        },
+        {
+          "className": "boots",
+          "confidence": 0.82616,
+          "x1": 232.6,
+          "y1": 289.87,
+          "x2": 248.13,
+          "y2": 307.64
+        },
+        {
+          "className": "gloves",
+          "confidence": 0.8254,
+          "x1": 285.53,
+          "y1": 211.41,
+          "x2": 299.3,
+          "y2": 233.0
+        },
+        {
+          "className": "boots",
+          "confidence": 0.81394,
+          "x1": 436.39,
+          "y1": 302.1,
+          "x2": 453.49,
+          "y2": 327.25
+        },
+        {
+          "className": "gloves",
+          "confidence": 0.81073,
+          "x1": 175.46,
+          "y1": 227.36,
+          "x2": 186.62,
+          "y2": 247.41
+        },
+        {
+          "className": "boots",
+          "confidence": 0.80614,
+          "x1": 417.32,
+          "y1": 339.43,
+          "x2": 434.58,
+          "y2": 364.62
+        },
+        {
+          "className": "boots",
+          "confidence": 0.75366,
+          "x1": 193.19,
+          "y1": 329.52,
+          "x2": 212.52,
+          "y2": 348.42
+        },
+        {
+          "className": "gloves",
+          "confidence": 0.75091,
+          "x1": 250.8,
+          "y1": 229.74,
+          "x2": 266.07,
+          "y2": 250.16
+        },
+        {
+          "className": "boots",
+          "confidence": 0.7417,
+          "x1": 315.1,
+          "y1": 314.34,
+          "x2": 330.59,
+          "y2": 331.14
+        },
+        {
+          "className": "gloves",
+          "confidence": 0.73542,
+          "x1": 351.31,
+          "y1": 210.0,
+          "x2": 364.73,
+          "y2": 227.64
+        },
+        {
+          "className": "helmet",
+          "confidence": 0.51754,
+          "x1": 607.8,
+          "y1": 72.91,
+          "x2": 621.15,
+          "y2": 86.89
+        }
+      ]
+    },
+    {
+      "imageFile": "source-1bf1b490d2ff04f9db9bb55f74db9bd5.jpg",
+      "width": 640,
+      "height": 425,
+      "originalWidth": 2048,
+      "originalHeight": 1360,
+      "inputSize": 640,
+      "detections": [
+        {
+          "className": "vest",
+          "confidence": 0.92992,
+          "x1": 458.81,
+          "y1": 196.19,
+          "x2": 533.64,
+          "y2": 286.69
+        },
+        {
+          "className": "person",
+          "confidence": 0.92854,
+          "x1": 440.89,
+          "y1": 178.66,
+          "x2": 533.6,
+          "y2": 382.12
+        },
+        {
+          "className": "person",
+          "confidence": 0.92701,
+          "x1": 541.79,
+          "y1": 164.01,
+          "x2": 596.43,
+          "y2": 325.01
+        },
+        {
+          "className": "person",
+          "confidence": 0.91766,
+          "x1": 359.36,
+          "y1": 174.88,
+          "x2": 411.36,
+          "y2": 292.14
+        },
+        {
+          "className": "boots",
+          "confidence": 0.91254,
+          "x1": 444.48,
+          "y1": 326.22,
+          "x2": 488.08,
+          "y2": 377.2
+        },
+        {
+          "className": "helmet",
+          "confidence": 0.91065,
+          "x1": 544.34,
+          "y1": 164.76,
+          "x2": 568.62,
+          "y2": 188.72
+        },
+        {
+          "className": "person",
+          "confidence": 0.89738,
+          "x1": 205.48,
+          "y1": 156.87,
+          "x2": 237.11,
+          "y2": 238.86
+        },
+        {
+          "className": "boots",
+          "confidence": 0.89242,
+          "x1": 486.1,
+          "y1": 328.63,
+          "x2": 520.06,
+          "y2": 380.62
+        },
+        {
+          "className": "helmet",
+          "confidence": 0.87997,
+          "x1": 359.85,
+          "y1": 175.82,
+          "x2": 378.55,
+          "y2": 197.31
+        },
+        {
+          "className": "vest",
+          "confidence": 0.87876,
+          "x1": 365.46,
+          "y1": 189.13,
+          "x2": 409.03,
+          "y2": 239.03
+        },
+        {
+          "className": "vest",
+          "confidence": 0.85457,
+          "x1": 548.75,
+          "y1": 186.2,
+          "x2": 596.05,
+          "y2": 256.6
+        },
+        {
+          "className": "boots",
+          "confidence": 0.83642,
+          "x1": 389.8,
+          "y1": 264.61,
+          "x2": 404.7,
+          "y2": 292.04
+        },
+        {
+          "className": "helmet",
+          "confidence": 0.83587,
+          "x1": 216.98,
+          "y1": 157.58,
+          "x2": 229.49,
+          "y2": 168.93
+        },
+        {
+          "className": "vest",
+          "confidence": 0.83474,
+          "x1": 209.11,
+          "y1": 171.44,
+          "x2": 233.8,
+          "y2": 203.84
+        },
+        {
+          "className": "gloves",
+          "confidence": 0.83412,
+          "x1": 574.79,
+          "y1": 245.41,
+          "x2": 591.21,
+          "y2": 263.7
+        },
+        {
+          "className": "helmet",
+          "confidence": 0.83107,
+          "x1": 441.1,
+          "y1": 179.47,
+          "x2": 473.65,
+          "y2": 211.62
+        },
+        {
+          "className": "boots",
+          "confidence": 0.79345,
+          "x1": 367.76,
+          "y1": 260.74,
+          "x2": 388.18,
+          "y2": 284.41
+        },
+        {
+          "className": "boots",
+          "confidence": 0.77534,
+          "x1": 538.93,
+          "y1": 286.55,
+          "x2": 567.5,
+          "y2": 313.27
+        },
+        {
+          "className": "gloves",
+          "confidence": 0.73245,
+          "x1": 363.49,
+          "y1": 234.75,
+          "x2": 371.9,
+          "y2": 249.05
+        },
+        {
+          "className": "boots",
+          "confidence": 0.70979,
+          "x1": 564.47,
+          "y1": 291.16,
+          "x2": 590.21,
+          "y2": 322.13
+        },
+        {
+          "className": "gloves",
+          "confidence": 0.69034,
+          "x1": 459.42,
+          "y1": 284.36,
+          "x2": 473.21,
+          "y2": 305.6
+        },
+        {
+          "className": "person",
+          "confidence": 0.64952,
+          "x1": 282.43,
+          "y1": 138.77,
+          "x2": 319.97,
+          "y2": 279.77
+        },
+        {
+          "className": "gloves",
+          "confidence": 0.63286,
+          "x1": 544.18,
+          "y1": 235.17,
+          "x2": 553.89,
+          "y2": 251.72
+        },
+        {
+          "className": "boots",
+          "confidence": 0.55465,
+          "x1": 224.89,
+          "y1": 229.73,
+          "x2": 235.28,
+          "y2": 238.58
+        },
+        {
+          "className": "boots",
+          "confidence": 0.45796,
+          "x1": 213.96,
+          "y1": 229.31,
+          "x2": 221.07,
+          "y2": 238.4
+        }
+      ]
+    },
+    {
+      "imageFile": "source-223442b1ecf2d156710f2b828bb05db2.jpg",
+      "width": 640,
+      "height": 425,
+      "originalWidth": 2048,
+      "originalHeight": 1360,
+      "inputSize": 640,
+      "detections": [
+        {
+          "className": "person",
+          "confidence": 0.87249,
+          "x1": 363.79,
+          "y1": 194.87,
+          "x2": 376.77,
+          "y2": 236.2
+        },
+        {
+          "className": "vest",
+          "confidence": 0.86976,
+          "x1": 364.95,
+          "y1": 200.83,
+          "x2": 375.82,
+          "y2": 216.87
+        },
+        {
+          "className": "person",
+          "confidence": 0.85227,
+          "x1": 317.71,
+          "y1": 191.93,
+          "x2": 328.12,
+          "y2": 221.75
+        },
+        {
+          "className": "person",
+          "confidence": 0.78849,
+          "x1": 378.33,
+          "y1": 170.74,
+          "x2": 387.03,
+          "y2": 196.37
+        },
+        {
+          "className": "person",
+          "confidence": 0.76823,
+          "x1": 260.37,
+          "y1": 256.3,
+          "x2": 287.92,
+          "y2": 301.14
+        },
+        {
+          "className": "person",
+          "confidence": 0.68871,
+          "x1": 356.83,
+          "y1": 166.52,
+          "x2": 364.13,
+          "y2": 184.78
+        },
+        {
+          "className": "vest",
+          "confidence": 0.61884,
+          "x1": 271.54,
+          "y1": 265.21,
+          "x2": 287.15,
+          "y2": 285.68
+        },
+        {
+          "className": "person",
+          "confidence": 0.4071,
+          "x1": 341.27,
+          "y1": 160.08,
+          "x2": 348.06,
+          "y2": 169.33
+        },
+        {
+          "className": "vest",
+          "confidence": 0.36579,
+          "x1": 318.01,
+          "y1": 193.77,
+          "x2": 327.91,
+          "y2": 208.98
+        },
+        {
+          "className": "helmet",
+          "confidence": 0.36219,
+          "x1": 273.88,
+          "y1": 256.18,
+          "x2": 282.98,
+          "y2": 265.02
+        },
+        {
+          "className": "person",
+          "confidence": 0.35336,
+          "x1": 328.04,
+          "y1": 172.49,
+          "x2": 336.29,
+          "y2": 183.48
+        }
+      ]
+    }
+  ]
+}
