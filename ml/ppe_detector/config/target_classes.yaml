@@ -1,0 +1,19 @@
+# Canonical target class order for CoalMineVR PPE Checker.
+# Model class indices follow the order below after dataset preparation.
+classes:
+  - person
+  - helmet
+  - vest
+  - gloves
+  - boots
+  - glasses
+  - ear_protection
+  - face_mask
+
+# Optional negative classes (disabled by default; enable via --include-negatives if dataset includes them):
+negative_classes:
+  - no_helmet
+  - no_vest
+  - no_gloves
+  - no_boots
+  - no_glasses

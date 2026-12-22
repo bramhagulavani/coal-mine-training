@@ -1,0 +1,21 @@
+# Ultralytics Construction-PPE Mapping -> CoalMineVR Target Classes
+# IMPORTANT: Verify every source class name against the dataset's data.yaml before training.
+# License: AGPL-3.0 (attribution required; auto-downloaded by Ultralytics).
+
+dataset_name: Ultralytics Construction-PPE
+license: "AGPL-3.0 (attribution required)"
+notes: "Verify source class names against construction-ppe.yaml. Note capital 'Person'; 'none' is dropped."
+
+mapping:
+  Person: person
+  helmet: helmet
+  vest: vest
+  gloves: gloves
+  boots: boots
+  goggles: glasses
+
+negative_mapping:
+  no_helmet: no_helmet
+  no_goggle: no_glasses
+  no_gloves: no_gloves
+  no_boots: no_boots
