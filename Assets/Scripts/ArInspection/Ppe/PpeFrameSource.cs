@@ -32,7 +32,7 @@ namespace CoalMineVR.ArInspection.Ppe
 
         public ArCpuImageSource()
         {
-            arCameraManager = UnityEngine.Object.FindFirstObjectByType<ARCameraManager>();
+            arCameraManager = UnityEngine.Object.FindAnyObjectByType<ARCameraManager>();
             if (arCameraManager == null)
             {
                 missing = true;

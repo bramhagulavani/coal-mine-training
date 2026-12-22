@@ -78,7 +78,7 @@ namespace CoalMineVR.ArInspection
             DrainDecodedQueue();
 
             if (arCameraManager == null)
-                arCameraManager = FindFirstObjectByType<ARCameraManager>();
+                arCameraManager = FindAnyObjectByType<ARCameraManager>();
 
             if (arCameraManager == null)
             {

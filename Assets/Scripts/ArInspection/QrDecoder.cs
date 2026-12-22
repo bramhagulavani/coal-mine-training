@@ -25,7 +25,6 @@ namespace CoalMineVR.ArInspection
             reader = new BarcodeReaderGeneric
             {
                 AutoRotate = false,
-                TryInverted = true,
                 Options = new DecodingOptions
                 {
                     PossibleFormats = new List<BarcodeFormat> { BarcodeFormat.QR_CODE },

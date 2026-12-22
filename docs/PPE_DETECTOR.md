@@ -78,7 +78,7 @@ On-device inference identifies the subject person and required PPE items (helmet
 |---|---|
 | `Assets/Resources/PpeConfig.json` | Global thresholds, `ppeTypes[]`, and `reviewed: false` example profiles (`underground_entry`, `basic`, `demo_person_only`). |
 | `Assets/Scripts/ArInspection/InspectionModels.cs` | Additive `ArScanMode.Ppe = 4` (`// [PPE]`). |
-| `Assets/Scripts/ArInspection/ArModeSelector.cs` | Additive 4th card `PPE CHECK`, `CMVR_ArMode = "PPE"` persistence, availability gating (`// [PPE]`). |
+| `Assets/Scripts/ArInspection/ArModeSelector.cs` | Additive 4th card `PPE CHECK`, `CMVR_ArMode = 4` (`ArScanMode.Ppe`) persistence, availability gating (`// [PPE]`). |
 | `Assets/Scripts/ArInspection/ArInspectionHub.cs` | Additive `PpeModeController` / `PpeSimulator` lifecycle, tracked-image gating, Back key integration (`// [PPE]`). |
 | `ml/ppe_detector/` | Self-contained Python 3.12 dataset prep, YOLO11 training, evaluation, ONNX export, parity generator, Unity installer, and pytest suite. |
 
@@ -158,6 +158,7 @@ See `ml/ppe_detector/README.md` for expected outputs, collecting/labeling custom
 | `"Running on CPU: slower"` toast | Vulkan/compute shader unsupported on device driver | Drop `--imgsz 416` during export to speed up CPU inference. |
 | Class mismatch error panel | `ppe_model_info.json` classes out of sync with `.onnx` | Re-run `04_export_onnx.py` and `06_install_to_unity.py` together. |
 | Zero detections in dark room | Construction-PPE domain gap | Improve illumination or fine-tune with coal-mine imagery (`hsv_v: 0.5`). |
+| Import warnings: `MaxPool: Unsupported attribute ceil_mode` and `Resize: Unsupported attribute cubic_coeff_a` | Inference Engine `ONNXNodeWrapper.UnsupportedAttribute` warns whenever these attributes exist on the ONNX node | Harmless for YOLO11: all 3 `MaxPool` nodes use `ceil_mode=0` (matches Sentis default) and both `Resize` nodes use `mode=nearest` (never reads `cubic_coeff_a=-0.75`). Safe to ignore. |
 
 ---
 

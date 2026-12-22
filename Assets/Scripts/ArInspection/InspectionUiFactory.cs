@@ -32,7 +32,7 @@ namespace CoalMineVR.ArInspection
         public static void EnsureEventSystem()
         {
             if (EventSystem.current != null) return;
-            EventSystem existing = Object.FindFirstObjectByType<EventSystem>();
+            EventSystem existing = Object.FindAnyObjectByType<EventSystem>();
             if (existing != null) return;
 
             GameObject go = new GameObject("EventSystem");

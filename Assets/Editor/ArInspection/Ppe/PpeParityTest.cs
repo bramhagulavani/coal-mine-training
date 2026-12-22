@@ -115,7 +115,8 @@ namespace CoalMineVR.ArInspection.Ppe.Editor
                         int w = tex.width;
                         int h = tex.height;
                         Color32[] pixels = tex.GetPixels32();
-                        using (NativeArray<byte> rgba = new NativeArray<byte>(w * h * 4, Allocator.Temp))
+                        NativeArray<byte> rgba = new NativeArray<byte>(w * h * 4, Allocator.Temp);
+                        try
                         {
                             for (int y = 0; y < h; y++)
                             {
@@ -201,6 +202,10 @@ namespace CoalMineVR.ArInspection.Ppe.Editor
                                     Debug.LogError("[PPE][Parity] C# detection unmatched in Python: " + tc.imageFile + " " + csBuf[cs].className + " conf=" + csBuf[cs].confidence);
                                 }
                             }
+                        }
+                        finally
+                        {
+                            if (rgba.IsCreated) rgba.Dispose();
                         }
                     }
                     finally

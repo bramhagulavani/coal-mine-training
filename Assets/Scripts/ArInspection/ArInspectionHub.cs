@@ -121,7 +121,7 @@ namespace CoalMineVR.ArInspection
             ownerHandler = owner;
             trackedImageManager = owner.trackedImageManager != null
                 ? owner.trackedImageManager
-                : FindFirstObjectByType<ARTrackedImageManager>();
+                : FindAnyObjectByType<ARTrackedImageManager>();
             classicHudCanvas = GameObject.Find("ARScannerHUDCanvas");
 
             catalogResult = InspectionCatalogLoader.Load();

@@ -177,11 +177,8 @@ namespace CoalMineVR.ArInspection
 
         private void SelectMode(ArScanMode mode, Action<ArScanMode> onModeSelected)
         {
-            // [PPE]
-            if (mode == ArScanMode.Ppe)
-                PlayerPrefs.SetString(PrefKeyArMode, "PPE");
-            else
-                PlayerPrefs.SetInt(PrefKeyArMode, (int)mode);
+            // [PPE] Store ArScanMode enum as int for all modes (Ppe = 4)
+            PlayerPrefs.SetInt(PrefKeyArMode, (int)mode);
             PlayerPrefs.Save();
             onModeSelected?.Invoke(mode);
         }
@@ -208,13 +205,12 @@ namespace CoalMineVR.ArInspection
             if (ppeStatusLabel != null)
                 ppeStatusLabel.text = ppeAvailable ? string.Empty : (string.IsNullOrEmpty(ppeReason) ? InspectionStrings.UnavailableBadge : ppeReason);
 
-            string savedStr = PlayerPrefs.GetString(PrefKeyArMode, string.Empty);
-            bool isPpeLast = string.Equals(savedStr, "PPE", StringComparison.OrdinalIgnoreCase);
-            int saved = isPpeLast ? 0 : PlayerPrefs.GetInt(PrefKeyArMode, 0);
+            // GetInt safely returns 0 if legacy string value exists under CMVR_ArMode
+            int saved = PlayerPrefs.GetInt(PrefKeyArMode, 0);
             if (quickLastBadge != null) quickLastBadge.SetActive(saved == (int)ArScanMode.QuickScan);
             if (inspectionLastBadge != null) inspectionLastBadge.SetActive(catalogLoaded && saved == (int)ArScanMode.Inspection);
             if (qrLastBadge != null) qrLastBadge.SetActive(catalogLoaded && saved == (int)ArScanMode.QrScan);
-            if (ppeLastBadge != null) ppeLastBadge.SetActive(ppeAvailable && isPpeLast);
+            if (ppeLastBadge != null) ppeLastBadge.SetActive(ppeAvailable && saved == (int)ArScanMode.Ppe);
         }
 
         public void Hide()
