@@ -370,3 +370,9 @@ The 6 classic items (`helmet`, `mask`, `danger_sign`, `roof_sign`, `escape_route
 ## 14. Changelog
 
 - **v1.0.0 (`feature/ar-inspection-engine`)** — Added 28-item catalog schema & loader, deterministic defect/quiz inspection engine, rotating JSONL + atomic JSON history persistence, procedural mode selector/HUD/flow/report screens, ZXing QR scanner with persistent `NativeArray<byte>` pipeline, dev simulator, Unity Editor catalog validator & 300-DPI A4 QR sheet exporter, and 3 non-invasive hooks in `ImageTargetHandler.cs`.
+
+---
+
+## 15. PPE Check Mode (`// [PPE]`)
+
+A 4th AR mode (**PPE CHECK** — on-device YOLO11 pre-entry PPE verification using `com.unity.ai.inference`) has been added alongside Quick Scan, Inspection, and QR Scan. See [PPE_DETECTOR.md](PPE_DETECTOR.md) for the complete architecture, Python training/export pipeline, configuration reference, orientation calibration guide, licensing, and device verification checklist.
