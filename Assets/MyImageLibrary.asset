@@ -87,3 +87,143 @@ MonoBehaviour:
     m_SpecifySize: 1
     m_Name: RoofSignImage
     m_Texture: {fileID: 0}
+  - m_SerializedGuid:
+      m_GuidLow: 5619496242148419881
+      m_GuidHigh: 7751203929591542687
+    m_SerializedTextureGuid:
+      m_GuidLow: 5117465058134207762
+      m_GuidHigh: 3060640636048961096
+    m_Size: {x: 0.25, y: 0.25}
+    m_SpecifySize: 1
+    m_Name: boots
+    m_Texture: {fileID: 0}
+  - m_SerializedGuid:
+      m_GuidLow: 5664008498628960229
+      m_GuidHigh: 8174671875572577469
+    m_SerializedTextureGuid:
+      m_GuidLow: 6351470425926545852
+      m_GuidHigh: 9455860007213921176
+    m_Size: {x: 0.25, y: 0.25}
+    m_SpecifySize: 1
+    m_Name: Vest
+    m_Texture: {fileID: 0}
+  - m_SerializedGuid:
+      m_GuidLow: 5029464601219822980
+      m_GuidHigh: 7618145659404017332
+    m_SerializedTextureGuid:
+      m_GuidLow: 7504171943325397486
+      m_GuidHigh: 17904741445537657881
+    m_Size: {x: 0.25, y: 0.25}
+    m_SpecifySize: 1
+    m_Name: Two_Way_Radio
+    m_Texture: {fileID: 0}
+  - m_SerializedGuid:
+      m_GuidLow: 5447603122631800737
+      m_GuidHigh: 14815865840378619786
+    m_SerializedTextureGuid:
+      m_GuidLow: 577701291340594239
+      m_GuidHigh: 17600657164265199338
+    m_Size: {x: 0.25, y: 0.25}
+    m_SpecifySize: 1
+    m_Name: Self_Rescuer_Breathing_Unit
+    m_Texture: {fileID: 0}
+  - m_SerializedGuid:
+      m_GuidLow: 5509111187841721100
+      m_GuidHigh: 9391671821056194483
+    m_SerializedTextureGuid:
+      m_GuidLow: 17187047941200906401
+      m_GuidHigh: 320046023877586936
+    m_Size: {x: 0.25, y: 0.25}
+    m_SpecifySize: 1
+    m_Name: Rescue_Stretcher
+    m_Texture: {fileID: 0}
+  - m_SerializedGuid:
+      m_GuidLow: 5624139841647275542
+      m_GuidHigh: 15557347926957247627
+    m_SerializedTextureGuid:
+      m_GuidLow: 2005379480560985959
+      m_GuidHigh: 9912922989420151960
+    m_Size: {x: 0.25, y: 0.25}
+    m_SpecifySize: 1
+    m_Name: Protective_Eyewear
+    m_Texture: {fileID: 0}
+  - m_SerializedGuid:
+      m_GuidLow: 4963850630744748730
+      m_GuidHigh: 13021389653966922166
+    m_SerializedTextureGuid:
+      m_GuidLow: 7432297778900220436
+      m_GuidHigh: 13907267713854482250
+    m_Size: {x: 0.25, y: 0.25}
+    m_SpecifySize: 1
+    m_Name: No_Pedestrians_Sign
+    m_Texture: {fileID: 0}
+  - m_SerializedGuid:
+      m_GuidLow: 4891329077817476872
+      m_GuidHigh: 16295233962813543589
+    m_SerializedTextureGuid:
+      m_GuidLow: 7031334483102605858
+      m_GuidHigh: 18373371356262075739
+    m_Size: {x: 0.25, y: 0.25}
+    m_SpecifySize: 1
+    m_Name: Miners_Cap_Lamp
+    m_Texture: {fileID: 0}
+  - m_SerializedGuid:
+      m_GuidLow: 5581611689140497367
+      m_GuidHigh: 15809389354908556718
+    m_SerializedTextureGuid:
+      m_GuidLow: 11273718796206141268
+      m_GuidHigh: 12402570592396081129
+    m_Size: {x: 0.25, y: 0.18774445}
+    m_SpecifySize: 1
+    m_Name: Lamp_Battery_Pack
+    m_Texture: {fileID: 0}
+  - m_SerializedGuid:
+      m_GuidLow: 5567721339489952120
+      m_GuidHigh: 15847478199662943928
+    m_SerializedTextureGuid:
+      m_GuidLow: 640679368602927685
+      m_GuidHigh: 15677232214442639978
+    m_Size: {x: 0.25, y: 0.25}
+    m_SpecifySize: 1
+    m_Name: Hearing_Protection
+    m_Texture: {fileID: 0}
+  - m_SerializedGuid:
+      m_GuidLow: 5364003510697380868
+      m_GuidHigh: 7894118157423626680
+    m_SerializedTextureGuid:
+      m_GuidLow: 1401917743175063367
+      m_GuidHigh: 14744291280517253208
+    m_Size: {x: 0.25, y: 0.25}
+    m_SpecifySize: 1
+    m_Name: Gloves
+    m_Texture: {fileID: 0}
+  - m_SerializedGuid:
+      m_GuidLow: 4621517993347831727
+      m_GuidHigh: 1136455864019917751
+    m_SerializedTextureGuid:
+      m_GuidLow: 5427965131865193968
+      m_GuidHigh: 5839634840384141545
+    m_Size: {x: 0.25, y: 0.19165039}
+    m_SpecifySize: 1
+    m_Name: First_Aid_Kit
+    m_Texture: {fileID: 0}
+  - m_SerializedGuid:
+      m_GuidLow: 5007000829356355548
+      m_GuidHigh: 12606967485573869961
+    m_SerializedTextureGuid:
+      m_GuidLow: 9125684273900902713
+      m_GuidHigh: 1053315749689177899
+    m_Size: {x: 0.25, y: 0.21875}
+    m_SpecifySize: 1
+    m_Name: Falling_Rocks_Warning
+    m_Texture: {fileID: 0}
+  - m_SerializedGuid:
+      m_GuidLow: 5750868737377206065
+      m_GuidHigh: 4029407389428596898
+    m_SerializedTextureGuid:
+      m_GuidLow: 14975863882903898862
+      m_GuidHigh: 9717480666205247018
+    m_Size: {x: 0.25, y: 0.25}
+    m_SpecifySize: 1
+    m_Name: Explosives_Warning
+    m_Texture: {fileID: 0}

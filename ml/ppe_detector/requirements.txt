@@ -1,0 +1,8 @@
+ultralytics
+onnx
+onnxruntime
+onnxslim
+numpy
+pyyaml
+pillow
+pytest

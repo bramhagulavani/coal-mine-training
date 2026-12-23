@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "modelResourcePath": "PpeModel/ppe_model",
+  "modelInfoResourcePath": "PpeModel/ppe_model_info",
+  "disclaimer": "AI-assisted training aid. It does not replace a supervisor's check.",
+  "minConf": 0.35,
+  "nmsIou": 0.45,
+  "maxDetections": 50,
+  "personMinConf": 0.4,
+  "personExpandFraction": 0.1,
+  "windowSize": 10,
+  "confirmCount": 7,
+  "dropCount": 3,
+  "holdSeconds": 1.5,
+  "timeoutSeconds": 60,
+  "maxInferenceFps": 10,
+  "thresholdOverrides": [],
+  "ppeTypes": [
+    {
+      "id": "person",
+      "title": "Person Subject",
+      "positiveClasses": [ "person" ],
+      "negativeClasses": [],
+      "anchorMin": 0.0,
+      "anchorMax": 1.0,
+      "minConf": 0.4
+    },
+    {
+      "id": "helmet",
+      "title": "Safety Helmet",
+      "positiveClasses": [ "helmet" ],
+      "negativeClasses": [ "no_helmet" ],
+      "anchorMin": 0.0,
+      "anchorMax": 0.3,
+      "minConf": 0.35
+    },
+    {
+      "id": "vest",
+      "title": "High-Visibility Vest",
+      "positiveClasses": [ "vest" ],
+      "negativeClasses": [ "no_vest" ],
+      "anchorMin": 0.15,
+      "anchorMax": 0.7,
+      "minConf": 0.35
+    },
+    {
+      "id": "gloves",
+      "title": "Safety Gloves",
+      "positiveClasses": [ "gloves" ],
+      "negativeClasses": [ "no_gloves" ],
+      "anchorMin": 0.3,
+      "anchorMax": 0.9,
+      "minConf": 0.35
+    },
+    {
+      "id": "boots",
+      "title": "Safety Boots",
+      "positiveClasses": [ "boots" ],
+      "negativeClasses": [ "no_boots" ],
+      "anchorMin": 0.75,
+      "anchorMax": 1.0,
+      "minConf": 0.35
+    },
+    {
+      "id": "glasses",
+      "title": "Protective Eyewear",
+      "positiveClasses": [ "glasses" ],
+      "negativeClasses": [ "no_glasses" ],
+      "anchorMin": 0.0,
+      "anchorMax": 0.3,
+      "minConf": 0.35
+    }
+  ],
+  "profiles": [
+    {
+      "id": "underground_entry",
+      "title": "Underground entry (example)",
+      "required": [ "helmet", "vest", "boots" ],
+      "advisory": [ "gloves", "glasses" ],
+      "bootstrapOnly": false,
+      "reviewed": false,
+      "note": "Example profile. Must be confirmed by the mine safety officer."
+    },
+    {
+      "id": "basic",
+      "title": "Basic (example)",
+      "required": [ "helmet", "vest" ],
+      "advisory": [],
+      "bootstrapOnly": false,
+      "reviewed": false,
+      "note": "Example profile. Must be confirmed by the mine safety officer."
+    },
+    {
+      "id": "demo_person_only",
+      "title": "Demo Person Check (Bootstrap)",
+      "required": [ "person" ],
+      "advisory": [],
+      "bootstrapOnly": true,
+      "reviewed": false,
+      "note": "Example profile for bootstrap YOLO11 COCO verification only. Must be confirmed by the mine safety officer."
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+# Default training hyperparameters for CoalMineVR PPE Checker
+# Tuned for NVIDIA RTX 4050 Laptop (6 GB VRAM) + dim coal-mine brightness augmentation
+
+model: yolo11n.pt
+imgsz: 640
+epochs: 100
+patience: 20
+batch: 16
+batch_fallback: 8
+workers: 2
+workers_fallback: 0
+seed: 0
+deterministic: true
+
+# Augmentations (wider value jitter for dark/dim underground lighting)
+hsv_h: 0.015
+hsv_s: 0.7
+hsv_v: 0.5
+degrees: 0.0
+translate: 0.1
+scale: 0.5
+fliplr: 0.5
+mosaic: 1.0
+mixup: 0.0
+close_mosaic: 10

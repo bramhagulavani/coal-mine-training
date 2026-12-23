@@ -1,0 +1,20 @@
+# SH17 Dataset Mapping -> CoalMineVR Target Classes
+# IMPORTANT: Verify every source class name against your downloaded dataset's data.yaml before training.
+# License: CC BY-NC-SA 4.0 (educational/research use, Pexels imagery; Zenodo record is access-restricted).
+# Note: Mapping SH17 "shoes" -> "boots" is an approximation; street/work shoes are not necessarily safety boots.
+
+dataset_name: SH17
+license: "CC BY-NC-SA 4.0 (non-commercial, share-alike)"
+notes: "Verify source class names against SH17 data.yaml. 'shoes' mapped to 'boots' as an approximation."
+
+mapping:
+  person: person
+  helmet: helmet
+  safety-vest: vest
+  gloves: gloves
+  glasses: glasses
+  earmuffs: ear_protection
+  face-mask-medical: face_mask
+  shoes: boots
+
+negative_mapping: {}
