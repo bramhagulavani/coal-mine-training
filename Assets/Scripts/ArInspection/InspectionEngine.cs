@@ -149,9 +149,22 @@ namespace CoalMineVR.ArInspection
             if (ActivePresentation == null || CurrentStep != ItemFlowStep.Question) return null;
             if (shuffledSlot < 0 || shuffledSlot >= ActivePresentation.shuffledOptions.Length) return null;
 
-            InspectionSettings settings = catalogData.Catalog.settings;
             ActivePresentation.chosenOptionIndex = ActivePresentation.originalOptionIndices[shuffledSlot];
-            ActivePresentation.answerCorrect = (shuffledSlot == ActivePresentation.shuffledCorrectIndex);
+            return CompleteQuestion(shuffledSlot == ActivePresentation.shuffledCorrectIndex);
+        }
+
+        /// <summary>Records a question timeout as an incorrect answer with no option chosen.</summary>
+        public SessionItemEntry SubmitAnswerTimeout()
+        {
+            if (ActivePresentation == null || CurrentStep != ItemFlowStep.Question) return null;
+            ActivePresentation.chosenOptionIndex = -1;
+            return CompleteQuestion(false);
+        }
+
+        private SessionItemEntry CompleteQuestion(bool answerCorrect)
+        {
+            InspectionSettings settings = catalogData.Catalog.settings;
+            ActivePresentation.answerCorrect = answerCorrect;
 
             int earned = (ActivePresentation.decisionCorrect ? settings.inspectionPoints : 0) +
                          (ActivePresentation.answerCorrect ? settings.questionPoints : 0);

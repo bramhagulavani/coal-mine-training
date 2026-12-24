@@ -10,7 +10,7 @@ namespace CoalMineVR.ArInspection
         public const string SelectorSubtitle = "Choose how you want to inspect mine equipment and signage.";
         public const string LastUsedBadge = "LAST USED";
         public const string UnavailableBadge = "UNAVAILABLE";
-        public const string CatalogFallbackBanner = "Inspection catalog unavailable — Quick Scan only.";
+        public const string CatalogFallbackBanner = "Inspection catalog unavailable - Quick Scan only.";
 
         public const string ModeQuickTitle = "QUICK SCAN";
         public const string ModeQuickDesc = "Classic 6-item AR equipment & signage scan with quick quiz.";
@@ -35,6 +35,8 @@ namespace CoalMineVR.ArInspection
 
         // HUD & Prompts
         public const string PromptPointCamera = "Point camera at equipment or signage target...";
+        public const string TargetScannedToast = "Scan confirmed - inspection started";
+        public const string QuestionReadyToast = "Safety question ready - choose an answer";
         public const string QuickScanNewTargetToast = "This target is used in Inspection mode";
         public const string ConfirmModeSwitch = "End current inspection session and return to Mode Selector?";
         public const string ConfirmBackExit = "End current inspection session and return to Mode Selector?";
@@ -43,15 +45,15 @@ namespace CoalMineVR.ArInspection
         // Item Flow
         public const string StepCardTag = "EQUIPMENT INSPECTION";
         public const string StepDecisionTag = "MAKE DECISION";
-        public const string StepQuestionTag = "SAFETY CHECK";
+        public const string StepQuestionTag = "SAFETY QUESTION";
         public const string StepResultTag = "INSPECTION RESULT";
         public const string AlreadyInspectedTitle = "ALREADY INSPECTED";
         public const string AlreadyInspectedBody = "This item has already been inspected twice in this session and will not score again.";
         public const string DecisionPrompt = "Review the inspection checks above. Is this item fit for shift use, or must it be tagged out?";
         public const string ExplanationHeader = "EXPLANATION";
 
-        public const string OutcomeCriticalMiss = "CRITICAL MISS — DEFECTIVE ITEM ACCEPTED";
-        public const string OutcomeFalseReject = "FALSE REJECT — SERVICEABLE ITEM TAGGED OUT";
+        public const string OutcomeCriticalMiss = "CRITICAL MISS - DEFECTIVE ITEM ACCEPTED";
+        public const string OutcomeFalseReject = "FALSE REJECT - SERVICEABLE ITEM TAGGED OUT";
         public const string OutcomeDecisionCorrect = "INSPECTION DECISION CORRECT";
         public const string OutcomeQuizCorrect = "SAFETY QUESTION: CORRECT";
         public const string OutcomeQuizIncorrect = "SAFETY QUESTION: INCORRECT";
@@ -76,6 +78,6 @@ namespace CoalMineVR.ArInspection
         public static string FormatHudCount(int count) => "INSPECTED: " + count;
         public static string FormatHudScore(int earned, int possible) => "SCORE: " + earned + " / " + possible;
         public static string FormatPointsAwarded(int earned, int max) => "POINTS EARNED: " + earned + " / " + max;
-        public static string FormatTriggerBadge(string trigger) => trigger == "qr" ? "TRIGGER: QR TAG" : "TRIGGER: IMAGE";
+        public static string FormatScanConfirmed(string trigger) => trigger == "qr" ? "SCAN CONFIRMED: QR TAG" : "SCAN CONFIRMED: IMAGE TARGET";
     }
 }

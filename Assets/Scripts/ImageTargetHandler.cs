@@ -1,35 +1,5 @@
-// =====================================================================
-//  ImageTargetHandler.cs - INDUSTRIAL AR SCANNER (ADVANCED EDITION)
-//
-//  FIXES
-//   - CS0030 (line 175): in AR Foundation 6 `eventArgs.removed` is a list of
-//     KeyValuePair<TrackableId, ARTrackedImage>, not ARTrackedImage. Removed
-//     targets are now resolved through their TrackableId (the image object
-//     may already be destroyed, so we never read from it).
-//   - Legacy Input.touchCount replaced by the new Input System (the old
-//     API throws when the project only uses the Input System package).
-//   - HUD buttons were anchored to the centre but positioned like top
-//     corners, so they landed in the wrong place. All HUD is anchored now.
-//   - The reticle was a solid yellow square covering the camera view. It is
-//     now four corner brackets + a scan line.
-//   - After tapping the gas-detector hologram the new quiz panel kept
-//     spinning (it inherited the "hologram" flag). State is now per object.
-//   - Re-scanning an already answered item asked the quiz again.
-//   - Unknown reference-image names are reported on screen, so a mis-named
-//     entry in the Reference Image Library is obvious.
-//
-//  NEW
-//   - Smooth billboarding + pop-in animation, lock-on chirps and haptics
-//   - Animated 3D gas detector: live CH4 / CO / O2 LCD, blinking LED
-//   - Gear checklist with per-item status (not seen / seen / OK / wrong)
-//   - Progress bar, score chip, toasts, completion screen with rating
-//   - Shuffled answers, explanations, quiz countdown, Android back key
-//
-//  Public fields and static members are unchanged, so your scene and any
-//  other scripts keep working. Needs: ARTrackedImageManager, an info-panel
-//  prefab (Canvas > Panel > InfoText, AnswerButtonA, AnswerButtonB) and a
-//  "MainMenu" scene in Build Profiles.
-// =====================================================================
+// ImageTargetHandler.cs - AR scanner for Quick Scan mode: image tracking, 3D markers,
+// gear checklist, quiz, HUD, and audio/haptics.
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -43,9 +13,6 @@ using TMPro;
 
 public class ImageTargetHandler : MonoBehaviour
 {
-    // ------------------------------------------------------------------
-    //  INSPECTOR (unchanged names)
-    // ------------------------------------------------------------------
     [Header("AR Core References")]
     public ARTrackedImageManager trackedImageManager;
     public GameObject infoPanelPrefab;
@@ -57,22 +24,15 @@ public class ImageTargetHandler : MonoBehaviour
 
     [Header("Quiz")]
     [SerializeField] private float quizDelay = 2.5f;
+    [SerializeField] private float questionTimeLimit = 30f;
     [SerializeField] private bool shuffleAnswers = true;
     [SerializeField] private bool resetSessionOnStart = true;
-    [Tooltip("Small debug readout (top-left). Turn off once everything works.")]
-    [SerializeField] private bool showDiagnostics = true;
 
-    // ------------------------------------------------------------------
-    //  SESSION (static: unchanged)
-    // ------------------------------------------------------------------
     public static int score = 0;
     public static int totalAnswered = 0;
     public static HashSet<string> itemsSeen = new HashSet<string>();
     private static readonly Dictionary<string, bool> results = new Dictionary<string, bool>();
 
-    // ------------------------------------------------------------------
-    //  DATA
-    // ------------------------------------------------------------------
     private class ItemData
     {
         public string key, title, info, question, optionA, optionB, explanation;
@@ -101,11 +61,10 @@ public class ImageTargetHandler : MonoBehaviour
     private string lastAcquiredKey;
     private bool gasCalibrated;
     private bool subscribed;
-    private float nextSync, nextDiag;
-    private int eventCount;
-    private TextMeshProUGUI diagText;
+    private float nextSync;
+    private int questionToken;
+    private float questionRemaining;
 
-    // HUD
     private GameObject hudCanvasObj;
     private TextMeshProUGUI statusBannerText, toastText, menuLabel, gearLabel, progressLabel, drawerProgressLabel, scoreLabel;
     private RectTransform progressFill, drawerProgressFill, scanLineRT, reticleRT;
@@ -119,13 +78,9 @@ public class ImageTargetHandler : MonoBehaviour
     private bool completionShown, sessionSaved;
     private readonly List<RaycastResult> uiHits = new List<RaycastResult>();
 
-    // Audio
     private AudioSource audioSource;
     private AudioClip lockOnClip, tapClip, correctClip, wrongClip;
 
-    // ------------------------------------------------------------------
-    //  LIFECYCLE
-    // ------------------------------------------------------------------
     void Awake()
     {
         BuildDatabase();
@@ -190,7 +145,6 @@ public class ImageTargetHandler : MonoBehaviour
         BuildScannerHUD();
         RefreshHudStats();
 
-        // [ArInspection hook]
         CoalMineVR.ArInspection.ArInspectionHub.Create(this);
     }
 
@@ -205,14 +159,10 @@ public class ImageTargetHandler : MonoBehaviour
             nextSync = Time.time + 0.25f;
             SyncFromTrackables();
         }
-        UpdateDiagnostics();
         HandleTap(cam);
         HandleBackKey();
     }
 
-    // ------------------------------------------------------------------
-    //  CONTENT
-    // ------------------------------------------------------------------
     void Add(string key, string title, string info, string question, string a, string b, bool correctIsA, string explanation, bool holo = false)
     {
         itemDatabase[key] = new ItemData
@@ -225,7 +175,6 @@ public class ImageTargetHandler : MonoBehaviour
 
     void BuildDatabase()
     {
-        // Keys must match the names in your XR Reference Image Library exactly.
         Add("HelmetImage", "SAFETY HELMET", "Protects against rockfalls and head impact.",
             "When must you wear this underground?", "At all times", "Only during blasting", true,
             "Falling rock gives no warning. The helmet stays on from entry to exit.");
@@ -246,14 +195,10 @@ public class ImageTargetHandler : MonoBehaviour
             "Methane nears its explosive range. Cut power, evacuate and report. Never reset and carry on.", true);
     }
 
-    // ------------------------------------------------------------------
-    //  AR TRACKING EVENTS
-    // ------------------------------------------------------------------
     void OnTrackablesChanged(ARTrackablesChangedEventArgs<ARTrackedImage> args)
     {
-        // 1 + 2. Newly detected and updated images share one code path
-        foreach (ARTrackedImage img in args.added) { eventCount++; ProcessTrackedImage(img); }
-        foreach (ARTrackedImage img in args.updated) { eventCount++; ProcessTrackedImage(img); }
+        foreach (ARTrackedImage img in args.added) { ProcessTrackedImage(img); }
+        foreach (ARTrackedImage img in args.updated) { ProcessTrackedImage(img); }
 
         // 3. Removed. Value may already be destroyed, so resolve through the TrackableId.
         foreach (KeyValuePair<TrackableId, ARTrackedImage> removed in args.removed)
@@ -285,7 +230,6 @@ public class ImageTargetHandler : MonoBehaviour
 
     void ProcessTrackedImage(ARTrackedImage img)
     {
-        // [ArInspection hook]
         if (CoalMineVR.ArInspection.ArInspectionHub.TryHandleTrackedImage(img)) return;
 
         string key;
@@ -322,34 +266,6 @@ public class ImageTargetHandler : MonoBehaviour
         foreach (ARTrackedImage img in trackedImageManager.trackables) ProcessTrackedImage(img);
     }
 
-    void UpdateDiagnostics()
-    {
-        if (diagText == null || Time.time < nextDiag) return;
-        nextDiag = Time.time + 0.5f;
-        if (!showDiagnostics) { diagText.text = ""; return; }
-
-        System.Text.StringBuilder sb = new System.Text.StringBuilder();
-        sb.Append("AR session: ").Append(ARSession.state);
-        sb.Append("\nManager: ").Append(trackedImageManager == null ? "MISSING" : (trackedImageManager.enabled ? "on" : "DISABLED"));
-        if (trackedImageManager != null)
-        {
-            int lib = trackedImageManager.referenceLibrary != null ? trackedImageManager.referenceLibrary.count : -1;
-            sb.Append("  Library: ").Append(lib < 0 ? "NONE" : lib.ToString());
-        }
-        sb.Append("  Events: ").Append(eventCount).Append(subscribed ? "" : "  (NOT subscribed)");
-        sb.Append("\nPanel prefab: ").Append(infoPanelPrefab != null ? "assigned" : "built-in");
-        if (trackedImageManager != null)
-        {
-            foreach (ARTrackedImage img in trackedImageManager.trackables)
-            {
-                string k;
-                idToKey.TryGetValue(img.trackableId, out k);
-                sb.Append("\n> ").Append(img.referenceImage.name).Append(" [").Append(img.trackingState).Append("] = ").Append(k ?? "UNKNOWN");
-            }
-        }
-        diagText.text = sb.ToString();
-    }
-
     // Built-in world-space info panel, used when no prefab is assigned. Child names match what the
     // quiz code looks for (InfoText, AnswerButtonA, AnswerButtonB).
     GameObject BuildFallbackPanel()
@@ -360,22 +276,63 @@ public class ImageTargetHandler : MonoBehaviour
         canvas.worldCamera = Camera.main;
         root.AddComponent<GraphicRaycaster>();
         RectTransform rt = root.GetComponent<RectTransform>();
-        rt.sizeDelta = new Vector2(720f, 480f);
-        rt.localScale = Vector3.one * 0.0004f;                     // 720 units -> 0.29 m wide
+        const float panelW = 720f, panelH = 620f;
+        rt.sizeDelta = new Vector2(panelW, panelH);
+        rt.localScale = Vector3.one * 0.00034f;
 
         Vector2 C = new Vector2(0.5f, 0.5f);
-        NewImage("Panel", root.transform, C, Vector2.zero, new Vector2(720f, 480f), new Color(0.05f, 0.08f, 0.12f, 0.95f), true);
-        NewImage("Accent", root.transform, C, new Vector2(0f, 235f), new Vector2(720f, 10f), new Color(0.98f, 0.8f, 0.08f, 1f));
-        TextMeshProUGUI info = NewText(root.transform, "", 34, Color.white, TextAlignmentOptions.Center, C, new Vector2(0f, 100f), new Vector2(660f, 240f));
+        NewImage("Panel", root.transform, C, Vector2.zero, new Vector2(panelW, panelH), new Color(0.05f, 0.08f, 0.12f, 0.96f), true);
+        NewImage("Accent", root.transform, C, new Vector2(0f, panelH * 0.5f - 5f), new Vector2(panelW, 10f), new Color(0.98f, 0.8f, 0.08f, 1f));
+
+        TextMeshProUGUI info = NewText(root.transform, "", 36, Color.white, TextAlignmentOptions.Center, C, new Vector2(0f, 0f), new Vector2(656f, 250f));
         info.gameObject.name = "InfoText";
-        Color navy = new Color(0.12f, 0.28f, 0.45f, 1f);
-        Button a = NewButton(root.transform, "AnswerButtonA", C, new Vector2(0f, -80f), new Vector2(640f, 80f), "A", navy, () => { });
-        Button b = NewButton(root.transform, "AnswerButtonB", C, new Vector2(0f, -175f), new Vector2(640f, 80f), "B", navy, () => { });
-        a.GetComponentInChildren<TextMeshProUGUI>().fontSize = 26f;
-        b.GetComponentInChildren<TextMeshProUGUI>().fontSize = 26f;
+        RectTransform infoRT = info.rectTransform;
+        infoRT.anchorMin = new Vector2(0.5f, 1f);
+        infoRT.anchorMax = new Vector2(0.5f, 1f);
+        infoRT.pivot = new Vector2(0.5f, 1f);
+        infoRT.anchoredPosition = new Vector2(0f, -28f);
+        infoRT.sizeDelta = new Vector2(660f, 252f);
+        info.enableAutoSizing = true;
+        info.fontSizeMin = 20f;
+        info.fontSizeMax = 36f;
+        info.textWrappingMode = TextWrappingModes.Normal;
+        info.overflowMode = TextOverflowModes.Overflow;
+
+        Color navy = new Color(0.1f, 0.24f, 0.4f, 1f);
+        Color border = new Color(0.24f, 0.34f, 0.46f, 1f);
+        Button a = NewButton(root.transform, "AnswerButtonA", C, new Vector2(0f, -160f), new Vector2(656f, 84f), "A", navy, () => { });
+        Button b = NewButton(root.transform, "AnswerButtonB", C, new Vector2(0f, -256f), new Vector2(656f, 84f), "B", navy, () => { });
+        foreach (Button btn in new[] { a, b })
+        {
+            Image img = btn.GetComponent<Image>();
+            if (img != null) img.color = navy;
+            btn.colors = TintBlock(Color.white, new Color(0.85f, 0.9f, 1f, 1f), border);
+            TextMeshProUGUI lbl = btn.GetComponentInChildren<TextMeshProUGUI>();
+            if (lbl != null)
+            {
+                lbl.fontSize = 26f;
+                lbl.enableAutoSizing = true;
+                lbl.fontSizeMin = 18f;
+                lbl.fontSizeMax = 26f;
+                lbl.alignment = TextAlignmentOptions.MidlineLeft;
+                lbl.margin = new Vector4(24f, 4f, 16f, 4f);
+            }
+        }
         a.gameObject.SetActive(false);
         b.gameObject.SetActive(false);
         return root;
+    }
+
+    static ColorBlock TintBlock(Color normal, Color highlighted, Color border)
+    {
+        ColorBlock cb = ColorBlock.defaultColorBlock;
+        cb.normalColor = normal;
+        cb.highlightedColor = highlighted;
+        cb.pressedColor = new Color(0.75f, 0.82f, 0.95f, 1f);
+        cb.selectedColor = normal;
+        cb.disabledColor = new Color(0.6f, 0.6f, 0.6f, 0.6f);
+        cb.colorMultiplier = 1f;
+        return cb;
     }
 
     void SpawnFor(ARTrackedImage img, string key)
@@ -420,9 +377,6 @@ public class ImageTargetHandler : MonoBehaviour
         if (!reacquired) TriggerVibration();
     }
 
-    // ------------------------------------------------------------------
-    //  PER-FRAME ANIMATION
-    // ------------------------------------------------------------------
     static float EaseOutBack(float t)
     {
         const float c1 = 1.70158f, c3 = c1 + 1f;
@@ -478,9 +432,6 @@ public class ImageTargetHandler : MonoBehaviour
         }
     }
 
-    // ------------------------------------------------------------------
-    //  3D COMPOSITE GAS DETECTOR
-    // ------------------------------------------------------------------
     GameObject BuildCompositeGasDetector(string rootName, Spawned s)
     {
         GameObject root = new GameObject(rootName);
@@ -493,7 +444,6 @@ public class ImageTargetHandler : MonoBehaviour
         Part(root, "Button", PrimitiveType.Cylinder, new Vector3(0f, -0.045f, -0.021f), new Vector3(0.02f, 0.004f, 0.02f), new Color(0.15f, 0.15f, 0.15f), 0f)
             .transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
 
-        // Live LCD readout
         GameObject lcdGo = new GameObject("LCDText");
         lcdGo.transform.SetParent(root.transform, false);
         lcdGo.transform.localPosition = new Vector3(0f, 0.015f, -0.0245f);
@@ -506,7 +456,6 @@ public class ImageTargetHandler : MonoBehaviour
         s.lcd.color = new Color(0.45f, 1f, 0.9f);
         s.lcd.text = "CH4 0.00%\nCO  0ppm\nO2  20.9%";
 
-        // Hint floating above
         GameObject hintGo = new GameObject("Hint");
         hintGo.transform.SetParent(root.transform, false);
         hintGo.transform.localPosition = new Vector3(0f, 0.105f, 0f);
@@ -520,7 +469,6 @@ public class ImageTargetHandler : MonoBehaviour
         hint.fontStyle = FontStyles.Bold;
         hint.text = "TAP TO CALIBRATE";
 
-        // One box collider on the root gives reliable taps
         foreach (Collider c in root.GetComponentsInChildren<Collider>()) Destroy(c);
         BoxCollider box = root.AddComponent<BoxCollider>();
         box.center = new Vector3(0f, 0.02f, 0f);
@@ -557,9 +505,6 @@ public class ImageTargetHandler : MonoBehaviour
         return mat;
     }
 
-    // ------------------------------------------------------------------
-    //  INFO PANEL + QUIZ
-    // ------------------------------------------------------------------
     static string Header(ItemData d)
     {
         return "<size=110%><b><color=#FACC15>" + d.title + "</color></b></size>\n";
@@ -568,11 +513,13 @@ public class ImageTargetHandler : MonoBehaviour
     void PreparePanel(GameObject panel, ItemData data, string key, bool instantQuestion)
     {
         EnsureWorldCanvasCamera(panel);
+        questionToken++;
+        questionRemaining = 0f;
         HideAnswerButtons(panel);
 
         if (itemsSeen.Contains(key))                              // already answered: don't quiz again
         {
-            SetInfo(panel, Header(data) + data.info + "\n\n<color=#4ADE80>[OK] Already verified</color>");
+            SetInfo(panel, Header(data) + data.info + "\n\n<color=#4ADE80>Already verified</color>");
             return;
         }
         if (instantQuestion) { ShowQuestion(panel, data, key); return; }
@@ -597,7 +544,11 @@ public class ImageTargetHandler : MonoBehaviour
 
     void ShowQuestion(GameObject panel, ItemData data, string key)
     {
-        SetInfo(panel, "<color=#9CA3AF>QUESTION</color>\n<b>" + data.question + "</b>");
+        int token = ++questionToken;
+        float limit = Mathf.Max(5f, questionTimeLimit);
+        questionRemaining = limit;
+        string baseText = "<color=#CBD5E1><b>QUESTION</b></color>\n<b>" + data.question + "</b>";
+        SetInfo(panel, baseText + "\n\n<color=#FBBF24><b>TIME " + Mathf.CeilToInt(limit) + "s</b></color>");
 
         Button btnA = GetButtonComponent(panel, "AnswerButtonA");
         Button btnB = GetButtonComponent(panel, "AnswerButtonB");
@@ -616,10 +567,55 @@ public class ImageTargetHandler : MonoBehaviour
         btnB.onClick.RemoveAllListeners();
         btnA.onClick.AddListener(() => OnAnswerClicked(panel, data, key, aCorrect));
         btnB.onClick.AddListener(() => OnAnswerClicked(panel, data, key, !aCorrect));
+        if (isActiveAndEnabled) StartCoroutine(QuestionTimerRoutine(panel, data, key, token, baseText, limit));
+    }
+
+    IEnumerator QuestionTimerRoutine(GameObject panel, ItemData data, string key, int token, string baseText, float limit)
+    {
+        int lastShown = Mathf.CeilToInt(limit);
+        while (questionRemaining > 0f)
+        {
+            yield return null;
+            if (token != questionToken || panel == null || itemsSeen.Contains(key)) yield break;
+            questionRemaining -= Time.unscaledDeltaTime;
+            if (questionRemaining <= 0f) break;
+            int secs = Mathf.CeilToInt(questionRemaining);
+            if (secs == lastShown) continue;
+            lastShown = secs;
+            string col = questionRemaining <= 10f ? "#F87171" : (questionRemaining <= 20f ? "#FBBF24" : "#CBD5E1");
+            SetInfo(panel, baseText + "\n\n<color=" + col + "><b>TIME " + secs + "s</b></color>");
+        }
+        if (token != questionToken || panel == null || itemsSeen.Contains(key)) yield break;
+        OnQuestionTimeout(panel, data, key);
+    }
+
+    void OnQuestionTimeout(GameObject panel, ItemData data, string key)
+    {
+        questionToken++;
+        questionRemaining = 0f;
+        HideAnswerButtons(panel);
+
+        if (itemsSeen.Add(key))
+        {
+            totalAnswered++;
+            results[key] = false;
+            BackendSync.Instance?.LogEvent("inspection", "timeout", data.title, "Timed out", "warning", 0);
+        }
+
+        string answer = data.correctIsA ? data.optionA : data.optionB;
+        SetInfo(panel, Header(data) + "<color=#F87171><b>TIME UP</b></color>\nAnswer: <b>" + answer + "</b>\n" + data.explanation);
+
+        PlayAudio(wrongClip, 0.8f);
+        TriggerVibration();
+        ShowToast("Time up: " + data.title, 2.5f);
+        RefreshHudStats();
+        if (itemsSeen.Count >= itemDatabase.Count && !completionShown) StartCoroutine(ShowCompletionAfter(2f));
     }
 
     void OnAnswerClicked(GameObject panel, ItemData data, string key, bool isCorrect)
     {
+        questionToken++;
+        questionRemaining = 0f;
         HideAnswerButtons(panel);
 
         if (itemsSeen.Add(key))                                    // each item scores once
@@ -692,9 +688,6 @@ public class ImageTargetHandler : MonoBehaviour
         return null;
     }
 
-    // ------------------------------------------------------------------
-    //  INPUT
-    // ------------------------------------------------------------------
     void HandleTap(Camera cam)
     {
         if (cam == null) return;
@@ -756,7 +749,6 @@ public class ImageTargetHandler : MonoBehaviour
         Keyboard kb = Keyboard.current;                            // Android back button arrives as Escape
         if (kb == null || !kb.escapeKey.wasPressedThisFrame) return;
 
-        // [ArInspection hook]
         if (CoalMineVR.ArInspection.ArInspectionHub.TryHandleBack()) return;
 
         if (checklistPanel != null && checklistPanel.activeSelf) { checklistPanel.SetActive(false); return; }
@@ -781,9 +773,6 @@ public class ImageTargetHandler : MonoBehaviour
         else Debug.LogError("Scene '" + mainMenuSceneName + "' is not in Build Profiles.");
     }
 
-    // ------------------------------------------------------------------
-    //  SCANNER HUD
-    // ------------------------------------------------------------------
     void BuildScannerHUD()
     {
         hudCanvasObj = new GameObject("ARScannerHUDCanvas");
@@ -807,23 +796,23 @@ public class ImageTargetHandler : MonoBehaviour
                 BM = new Vector2(0.5f, 0f), C = new Vector2(0.5f, 0.5f);
         Color chip = new Color(0.08f, 0.11f, 0.16f, 0.9f);
 
-        // Top row: menu | gear list
-        Button menu = NewButton(root, "BtnMenu", TL, new Vector2(150f, -90f - topInset), new Vector2(240f, 90f), "< MENU", chip, GoToMenu);
+        Button menu = NewButton(root, "BtnMenu", TL, new Vector2(140f, -56f - topInset), new Vector2(220f, 84f), "< MENU", chip, GoToMenu);
         menuLabel = menu.GetComponentInChildren<TextMeshProUGUI>();
-        Button gear = NewButton(root, "BtnChecklist", TR, new Vector2(-210f, -90f - topInset), new Vector2(340f, 90f), "GEAR LIST 0/6", chip, ToggleChecklistDrawer);
+        Button gear = NewButton(root, "BtnChecklist", TR, new Vector2(-350f, -56f - topInset), new Vector2(320f, 84f), "GEAR LIST 0/6", chip, ToggleChecklistDrawer);
         gearLabel = gear.GetComponentInChildren<TextMeshProUGUI>();
+        menuLabel.fontSize = 26f;
+        gearLabel.fontSize = 26f;
 
-        // Progress bar + score chip
-        progressFill = NewProgressBar(root, TM, new Vector2(0f, -200f - topInset), new Vector2(640f, 40f), "VERIFIED 0/6", out progressLabel);
-        scoreLabel = NewText(root, "SCORE 0/6", 30, new Color(0.4f, 0.9f, 0.4f), TextAlignmentOptions.Center, TM, new Vector2(0f, -255f - topInset), new Vector2(500f, 50f));
-        diagText = NewText(root, "", 20, new Color(0.7f, 0.9f, 1f, 0.9f), TextAlignmentOptions.TopLeft, TL, new Vector2(380f, -400f - topInset), new Vector2(720f, 200f));
+        progressFill = NewProgressBar(root, TM, new Vector2(0f, -138f - topInset), new Vector2(620f, 36f), "VERIFIED 0/6", out progressLabel);
+        scoreLabel = NewText(root, "SCORE 0/6", 26, new Color(0.35f, 0.9f, 0.5f), TextAlignmentOptions.Center, TM, new Vector2(0f, -188f - topInset), new Vector2(360f, 44f));
+        scoreLabel.fontStyle = FontStyles.Bold;
 
         BuildReticle(root, C, new Vector2(0f, 60f));
 
-        // Status banner + toast
-        Image banner = NewImage("StatusBanner", root, BM, new Vector2(0f, 210f + botInset), new Vector2(940f, 80f), new Color(0.05f, 0.08f, 0.12f, 0.85f));
-        statusBannerText = NewText(banner.transform, "", 30, Color.white, TextAlignmentOptions.Center, C, Vector2.zero, new Vector2(920f, 70f));
-        toastText = NewText(root, "", 34, new Color(1f, 1f, 1f, 0f), TextAlignmentOptions.Center, BM, new Vector2(0f, 330f + botInset), new Vector2(900f, 90f));
+        Image banner = NewImage("StatusBanner", root, BM, new Vector2(0f, 168f + botInset), new Vector2(900f, 68f), new Color(0.05f, 0.08f, 0.12f, 0.86f));
+        statusBannerText = NewText(banner.transform, "", 26, Color.white, TextAlignmentOptions.Center, C, Vector2.zero, new Vector2(880f, 58f));
+        statusBannerText.fontStyle = FontStyles.Bold;
+        toastText = NewText(root, "", 30, new Color(1f, 1f, 1f, 0f), TextAlignmentOptions.Center, BM, new Vector2(0f, 272f + botInset), new Vector2(880f, 80f));
         toastText.fontStyle = FontStyles.Bold;
 
         BuildChecklistDrawer(root, C);
@@ -837,7 +826,6 @@ public class ImageTargetHandler : MonoBehaviour
         for (int sx = -1; sx <= 1; sx += 2)
             for (int sy = -1; sy <= 1; sy += 2)
             {
-                // Corner brackets: one horizontal + one vertical bar per corner
                 reticleParts.Add(NewImage("BracketH", reticleRT, new Vector2(0.5f, 0.5f), new Vector2(sx * (half - len / 2f), sy * half), new Vector2(len, th), reticleColor));
                 reticleParts.Add(NewImage("BracketV", reticleRT, new Vector2(0.5f, 0.5f), new Vector2(sx * half, sy * (half - len / 2f)), new Vector2(th, len), reticleColor));
             }
@@ -915,9 +903,6 @@ public class ImageTargetHandler : MonoBehaviour
         if (checklistPanel != null) checklistPanel.SetActive(!checklistPanel.activeSelf);
     }
 
-    // ------------------------------------------------------------------
-    //  HUD STATE
-    // ------------------------------------------------------------------
     void RefreshHudStats()
     {
         int total = itemOrder.Count;
@@ -939,11 +924,11 @@ public class ImageTargetHandler : MonoBehaviour
             string title = itemDatabase[key].title;
             bool ok;
             if (results.TryGetValue(key, out ok))
-                row.text = ok ? "<color=#4ADE80>[OK]</color>   " + title : "<color=#F87171>[X]</color>    " + title;
+                row.text = ok ? "<color=#4ADE80>OK</color>      " + title : "<color=#F87171>MISS</color>    " + title;
             else if (detectedKeys.Contains(key))
-                row.text = "<color=#FACC15>[SEEN]</color> <color=#D1D5DB>" + title + "</color>";
+                row.text = "<color=#FACC15>SEEN</color>    <color=#D1D5DB>" + title + "</color>";
             else
-                row.text = "<color=#6B7280>[    ]  " + title + "</color>";
+                row.text = "<color=#6B7280>WAIT</color>    " + title;
         }
     }
 
@@ -961,7 +946,6 @@ public class ImageTargetHandler : MonoBehaviour
 
     void AnimateHud(float dt)
     {
-        // Which target is currently locked?
         string focus = null;
         Spawned fs;
         if (lastAcquiredKey != null && spawned.TryGetValue(lastAcquiredKey, out fs) && fs.go != null && fs.go.activeSelf) focus = lastAcquiredKey;
@@ -1001,9 +985,6 @@ public class ImageTargetHandler : MonoBehaviour
         }
     }
 
-    // ------------------------------------------------------------------
-    //  UI FACTORY (everything anchored, nothing relies on defaults)
-    // ------------------------------------------------------------------
     RectTransform NewRect(string name, Transform parent, Vector2 anchor, Vector2 pos, Vector2 size)
     {
         GameObject go = new GameObject(name);
@@ -1057,9 +1038,6 @@ public class ImageTargetHandler : MonoBehaviour
         return rt;
     }
 
-    // ------------------------------------------------------------------
-    //  SYNTHESIZED AUDIO + HAPTICS
-    // ------------------------------------------------------------------
     void SetupProceduralAudio()
     {
         audioSource = gameObject.AddComponent<AudioSource>();

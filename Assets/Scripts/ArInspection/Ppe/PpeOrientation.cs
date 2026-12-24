@@ -3,65 +3,67 @@ using UnityEngine;
 
 namespace CoalMineVR.ArInspection.Ppe
 {
-    /// <summary>
-    /// Handles automatic sensor-rotation calibration across {0, 90, 180, 270}, PlayerPrefs caching
-    /// per ScreenOrientation (CMVR_PpeRot_&lt;orientation&gt;), and development-build manual ROT/MIR overrides.
-    /// </summary>
+    /// <summary>Calibrates and caches the upright rotation for PPE frames and re-calibrates when evidence is lost.</summary>
     public sealed class PpeOrientationController
     {
         public const string PrefKeyPrefix = "CMVR_PpeRot_";
+        private const string PrefKeyVersionSuffix = "_v2";
+
         private static readonly int[] CandidateRotations = { 0, 90, 180, 270 };
 
         private const float CalibrationWindowSeconds = 3.0f;
-        private const float CalibrationTimeoutSeconds = 10.0f;
-        private const float WinnerMarginRatio = 1.25f;
-        private const float MinPersonConfForCalib = 0.25f;
-        private const float HighConfVerify = 0.50f;
-        private const float ReverifyMissingSeconds = 5.0f;
+        private const float CalibrationTimeoutSeconds = 12.0f;
+        private const float WinnerMarginRatio = 1.2f;
+        private const float MinEvidenceForScore = 0.20f;
+        private const float StrongEvidenceThreshold = 0.45f;
+        private const float AbsentEvidenceThreshold = 0.12f;
+        private const float MissingEvidenceGraceSeconds = 2.5f;
+        private const float MinWinnerMean = 0.22f;
+        private const int FramesPerCandidate = 3;
+        private const int MinSamplesPerCandidate = 4;
 
-        private readonly float[] scores = new float[4];
+        private readonly float[] scoreSums = new float[4];
         private readonly int[] sampleCounts = new int[4];
 
         private bool isCalibrating;
         private int candidateIndex;
+        private int candidateFrames;
         private float calibStartRealtime;
-        private float? firstPersonSeenRealtime;
+        private float? firstEvidenceRealtime;
         private int activeRotation;
         private bool activeMirror;
         private bool manualOverride;
-
-        // Re-verification state
-        private float lastPersonConfirmedRealtime;
-        private Vector3 lastCamPos;
-        private Quaternion lastCamRot;
-        private bool hasCamRef;
-        private float cameraMovingSinceMissing;
+        private float lastObserveRealtime;
+        private float missingEvidenceSeconds;
 
         public bool IsCalibrating => isCalibrating && !manualOverride;
         public int CurrentRotation => isCalibrating && !manualOverride ? CandidateRotations[candidateIndex] : activeRotation;
         public bool CurrentMirror => activeMirror;
         public bool TimedOutFallbackHint { get; private set; }
 
-        public void Begin(ScreenOrientation orientation, bool mirrorDefault, Camera arCam)
+        public static string PrefKeyFor(ScreenOrientation orientation)
+        {
+            return PrefKeyPrefix + orientation + PrefKeyVersionSuffix;
+        }
+
+        public void Begin(ScreenOrientation orientation, bool mirrorDefault)
         {
             manualOverride = false;
             activeMirror = mirrorDefault;
             TimedOutFallbackHint = false;
-            lastPersonConfirmedRealtime = Time.realtimeSinceStartup;
-            cameraMovingSinceMissing = 0f;
-            hasCamRef = arCam != null;
-            if (arCam != null)
-            {
-                lastCamPos = arCam.transform.position;
-                lastCamRot = arCam.transform.rotation;
-            }
+            missingEvidenceSeconds = 0f;
+            lastObserveRealtime = Time.realtimeSinceStartup;
 
-            string key = PrefKeyPrefix + orientation;
+            string key = PrefKeyFor(orientation);
             if (PlayerPrefs.HasKey(key))
             {
-                activeRotation = PpeGeometry.NormalizeRotation(PlayerPrefs.GetInt(key, GetDefaultRotation(orientation)));
-                isCalibrating = false;
-                return;
+                int saved = PlayerPrefs.GetInt(key, -1);
+                if (IsValidRotation(saved))
+                {
+                    activeRotation = saved;
+                    isCalibrating = false;
+                    return;
+                }
             }
 
             StartCalibration();
@@ -72,10 +74,12 @@ namespace CoalMineVR.ArInspection.Ppe
             if (manualOverride) return;
             isCalibrating = true;
             candidateIndex = 0;
+            candidateFrames = 0;
             calibStartRealtime = Time.realtimeSinceStartup;
-            firstPersonSeenRealtime = null;
+            lastObserveRealtime = calibStartRealtime;
+            firstEvidenceRealtime = null;
             TimedOutFallbackHint = false;
-            Array.Clear(scores, 0, scores.Length);
+            Array.Clear(scoreSums, 0, scoreSums.Length);
             Array.Clear(sampleCounts, 0, sampleCounts.Length);
         }
 
@@ -92,127 +96,186 @@ namespace CoalMineVR.ArInspection.Ppe
             activeMirror = !activeMirror;
         }
 
-        /// <summary>
-        /// Updates calibration or cheap re-verification from the latest frame's detections.
-        /// </summary>
-        public void ObserveDetections(PpeDetection[] detections, int count, ScreenOrientation orientation, Camera arCam)
+        /// <summary>Updates calibration or re-validates the cached rotation from the latest detections.</summary>
+        public void ObserveDetections(PpeDetection[] detections, int count, ScreenOrientation orientation)
         {
-            float now = Time.realtimeSinceStartup;
-            float bestPersonConf = 0f;
-            if (detections != null)
-            {
-                for (int i = 0; i < count; i++)
-                {
-                    if (string.Equals(detections[i].className, "person", StringComparison.OrdinalIgnoreCase) &&
-                        detections[i].confidence > bestPersonConf)
-                    {
-                        bestPersonConf = detections[i].confidence;
-                    }
-                }
-            }
-
             if (manualOverride) return;
+
+            float now = Time.realtimeSinceStartup;
+            float dt = Mathf.Clamp(now - lastObserveRealtime, 0f, 0.5f);
+            lastObserveRealtime = now;
+
+            float evidence = ComputeEvidence(detections, count);
 
             if (!isCalibrating)
             {
-                if (bestPersonConf >= HighConfVerify)
+                if (evidence >= StrongEvidenceThreshold)
                 {
-                    lastPersonConfirmedRealtime = now;
-                    cameraMovingSinceMissing = 0f;
+                    missingEvidenceSeconds = 0f;
+                    TimedOutFallbackHint = false;
                     return;
                 }
 
-                bool camMoved = false;
-                if (arCam != null)
-                {
-                    Vector3 pos = arCam.transform.position;
-                    Quaternion rot = arCam.transform.rotation;
-                    if (hasCamRef)
-                    {
-                        camMoved = Vector3.Distance(pos, lastCamPos) > 0.02f || Quaternion.Angle(rot, lastCamRot) > 2.5f;
-                    }
-                    lastCamPos = pos;
-                    lastCamRot = rot;
-                    hasCamRef = true;
-                }
-
-                if (camMoved && bestPersonConf < MinPersonConfForCalib)
-                    cameraMovingSinceMissing += Time.unscaledDeltaTime;
-
-                if (now - lastPersonConfirmedRealtime >= ReverifyMissingSeconds && cameraMovingSinceMissing >= 1.0f)
+                missingEvidenceSeconds += dt * (evidence >= AbsentEvidenceThreshold ? 0.6f : 1f);
+                if (missingEvidenceSeconds >= MissingEvidenceGraceSeconds)
                     StartCalibration();
-
                 return;
             }
 
-            // Record confidence for the rotation tested in this frame
-            sampleCounts[candidateIndex]++;
-            if (bestPersonConf >= MinPersonConfForCalib)
+            if (evidence >= MinEvidenceForScore)
             {
-                scores[candidateIndex] += bestPersonConf;
-                if (!firstPersonSeenRealtime.HasValue)
-                    firstPersonSeenRealtime = now;
+                if (!firstEvidenceRealtime.HasValue)
+                    firstEvidenceRealtime = now;
+                scoreSums[candidateIndex] += evidence;
+            }
+            sampleCounts[candidateIndex]++;
+
+            candidateFrames++;
+            if (candidateFrames >= FramesPerCandidate)
+            {
+                candidateFrames = 0;
+                candidateIndex = (candidateIndex + 1) % 4;
             }
 
-            // Advance to next candidate rotation on successive frames
-            candidateIndex = (candidateIndex + 1) % 4;
-
-            if (firstPersonSeenRealtime.HasValue && (now - firstPersonSeenRealtime.Value) >= CalibrationWindowSeconds)
+            if (firstEvidenceRealtime.HasValue)
             {
-                int bestIdx = -1;
-                float best = -1f;
-                float second = -1f;
-                for (int i = 0; i < 4; i++)
+                float elapsedSinceEvidence = now - firstEvidenceRealtime.Value;
+                if (elapsedSinceEvidence >= CalibrationWindowSeconds)
                 {
-                    if (scores[i] > best)
+                    int bestIdx;
+                    float bestMean;
+                    float secondMean;
+                    if (TryGetBestCandidate(out bestIdx, out bestMean, out secondMean))
                     {
-                        second = best;
-                        best = scores[i];
-                        bestIdx = i;
+                        bool clearWinner = bestMean >= MinWinnerMean &&
+                                           (secondMean <= 0.01f || bestMean >= secondMean * WinnerMarginRatio);
+                        if (clearWinner)
+                        {
+                            AcceptCandidate(bestIdx, orientation, true, now);
+                            return;
+                        }
                     }
-                    else if (scores[i] > second)
-                    {
-                        second = scores[i];
-                    }
-                }
-
-                if (bestIdx >= 0 && best > 0f && (second <= 0f || best >= second * WinnerMarginRatio))
-                {
-                    activeRotation = CandidateRotations[bestIdx];
-                    isCalibrating = false;
-                    lastPersonConfirmedRealtime = now;
-                    PlayerPrefs.SetInt(PrefKeyPrefix + orientation, activeRotation);
-                    PlayerPrefs.Save();
-                    return;
                 }
             }
 
             if (now - calibStartRealtime >= CalibrationTimeoutSeconds)
             {
-                activeRotation = GetDefaultRotation(orientation);
-                isCalibrating = false;
+                int bestIdx;
+                float bestMean;
+                float secondMean;
+                if (TryGetBestCandidate(out bestIdx, out bestMean, out secondMean) && bestMean >= 0.15f)
+                {
+                    bool confident = bestMean >= MinWinnerMean &&
+                                     (secondMean <= 0.01f || bestMean >= secondMean * WinnerMarginRatio);
+                    AcceptCandidate(bestIdx, orientation, confident, now);
+                    TimedOutFallbackHint = !confident;
+                    return;
+                }
+
                 TimedOutFallbackHint = true;
+                candidateIndex = 0;
+                candidateFrames = 0;
+                calibStartRealtime = now;
+                firstEvidenceRealtime = null;
+                Array.Clear(scoreSums, 0, scoreSums.Length);
+                Array.Clear(sampleCounts, 0, sampleCounts.Length);
             }
         }
 
-        /// <summary>
-        /// Derived unverified heuristic for Android rear sensor landscape orientation vs UI ScreenOrientation.
-        /// Must be verified on physical device; auto-calibration overrides and persists the true winner.
-        /// </summary>
-        public static int GetDefaultRotation(ScreenOrientation orientation)
+        private bool TryGetBestCandidate(out int bestIdx, out float bestMean, out float secondMean)
         {
-#if UNITY_ANDROID && !UNITY_EDITOR
-            switch (orientation)
+            bestIdx = -1;
+            bestMean = 0f;
+            secondMean = 0f;
+            for (int i = 0; i < 4; i++)
             {
-                case ScreenOrientation.Portrait: return 90;
-                case ScreenOrientation.PortraitUpsideDown: return 270;
-                case ScreenOrientation.LandscapeLeft: return 0;
-                case ScreenOrientation.LandscapeRight: return 180;
-                default: return 90;
+                if (sampleCounts[i] < MinSamplesPerCandidate)
+                    return false;
             }
-#else
-            return 0;
-#endif
+
+            float best = -1f;
+            float second = 0f;
+            int idx = -1;
+            for (int i = 0; i < 4; i++)
+            {
+                float mean = scoreSums[i] / sampleCounts[i];
+                if (mean > best)
+                {
+                    second = Mathf.Max(0f, best);
+                    best = mean;
+                    idx = i;
+                }
+                else if (mean > second)
+                {
+                    second = mean;
+                }
+            }
+
+            if (idx < 0) return false;
+            bestIdx = idx;
+            bestMean = best;
+            secondMean = second;
+            return true;
+        }
+
+        private void AcceptCandidate(int idx, ScreenOrientation orientation, bool persist, float now)
+        {
+            activeRotation = CandidateRotations[idx];
+            isCalibrating = false;
+            candidateFrames = 0;
+            missingEvidenceSeconds = 0f;
+            lastObserveRealtime = now;
+            TimedOutFallbackHint = false;
+
+            if (persist)
+            {
+                PlayerPrefs.SetInt(PrefKeyFor(orientation), activeRotation);
+                PlayerPrefs.Save();
+            }
+        }
+
+        private static bool IsValidRotation(int rot)
+        {
+            return rot == 0 || rot == 90 || rot == 180 || rot == 270;
+        }
+
+        private static float ComputeEvidence(PpeDetection[] detections, int count)
+        {
+            if (detections == null || count <= 0) return 0f;
+            int limit = Mathf.Min(count, detections.Length);
+            float bestPerson = 0f;
+            float ppeSum = 0f;
+            for (int i = 0; i < limit; i++)
+            {
+                PpeDetection d = detections[i];
+                if (string.IsNullOrEmpty(d.className) || d.confidence <= 0f) continue;
+                string cls = d.className;
+                if (string.Equals(cls, "person", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (d.confidence > bestPerson) bestPerson = d.confidence;
+                }
+                else if (IsPpeClass(cls))
+                {
+                    ppeSum += d.confidence;
+                }
+            }
+
+            if (bestPerson <= 0f && ppeSum <= 0f) return 0f;
+            return bestPerson + Mathf.Min(2f, ppeSum) * 0.6f;
+        }
+
+        private static bool IsPpeClass(string cls)
+        {
+            return string.Equals(cls, "helmet", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "vest", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "boots", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "gloves", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "glasses", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "no_helmet", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "no_vest", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "no_boots", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "no_gloves", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "no_glasses", StringComparison.OrdinalIgnoreCase);
         }
     }
 }
