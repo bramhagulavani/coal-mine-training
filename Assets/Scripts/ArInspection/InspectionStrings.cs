@@ -72,12 +72,18 @@ namespace CoalMineVR.ArInspection
         public const string QrHint = "Hold the phone 15-30 cm from the tag. Keep the tag flat and well lit.";
         public const string QrSearching = "Searching...";
         public const string QrInvalidTagToast = "Not a CoalMineVR tag";
-        public const string QrNoCameraError = "AR Camera unavailable. Return to the Mode Selector and verify ARCore / camera permissions.";
+        public const string QrNoCameraError = "Camera unavailable. Go back and check camera permission.";
+
+        // Report helper copy
+        public const string ReportPassSummary = "All required inspection checks passed.";
+        public const string ReportNeedMoreItems = "More equipment needs to be inspected before a pass can be awarded.";
+        public const string ReportScoreTooLow = "The inspection score is below the pass mark.";
+        public const string ReportCriticalMiss = "Defective equipment was accepted for use.";
+        public const string ReportTimeUp = "Time up";
 
         public static string FormatTagFound(string title) => "Tag found: " + title;
         public static string FormatHudCount(int count) => "INSPECTED: " + count;
         public static string FormatHudScore(int earned, int possible) => "SCORE: " + earned + " / " + possible;
-        public static string FormatPointsAwarded(int earned, int max) => "POINTS EARNED: " + earned + " / " + max;
-        public static string FormatScanConfirmed(string trigger) => trigger == "qr" ? "SCAN CONFIRMED: QR TAG" : "SCAN CONFIRMED: IMAGE TARGET";
+        public static string FormatPointsAwarded(int earned, int max) => "SCORE: " + earned + " / " + max;
     }
 }

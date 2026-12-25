@@ -59,9 +59,10 @@ namespace CoalMineVR.ArInspection.Ppe
 
             RectTransform metaCard = InspectionUiFactory.MakeBorderedPanel("MetaCard", listContent,
                 InspectionUiFactory.ColBorder, InspectionUiFactory.ColCard, 2f, false);
-            metaCardLayout = InspectionUiFactory.AddLayoutElement(metaCard.gameObject, 200f, 252f);
-            metaText = InspectionUiFactory.MakeText("MetaText", metaCard, string.Empty, 26f,
+            metaCardLayout = InspectionUiFactory.AddLayoutElement(metaCard.gameObject, 184f, 232f);
+            metaText = InspectionUiFactory.MakeText("MetaText", metaCard, string.Empty, 25f,
                 InspectionUiFactory.ColText, TextAlignmentOptions.TopLeft, FontStyles.Normal, false);
+            metaText.lineSpacing = 6f;
             metaText.overflowMode = TextOverflowModes.Overflow;
             InspectionUiFactory.Stretch(metaText.rectTransform, 18f);
 
@@ -115,18 +116,23 @@ namespace CoalMineVR.ArInspection.Ppe
             profileLabel.text = profile != null ? profile.title : string.Empty;
 
             string profileNote = profile != null && !string.IsNullOrEmpty(profile.note) ? profile.note : string.Empty;
+            string confirmedLine = snap.confirmedTitles.Count > 0 ? string.Join(", ", snap.confirmedTitles) : PpeStrings.NoneText;
+            string missingLine = snap.missingTitles.Count > 0 ? string.Join(", ", snap.missingTitles) : PpeStrings.NoneText;
 
-            metaText.text =
-                "<color=#FBBF24><b>Duration:</b></color>  " + snap.elapsedSeconds.ToString("F1") + " s\n" +
-                "<color=#2ED573><b>Confirmed (" + snap.confirmedTitles.Count + "):</b></color>  " + (snap.confirmedTitles.Count > 0 ? string.Join(", ", snap.confirmedTitles) : PpeStrings.NoneText) + "\n" +
-                "<color=#F87171><b>Missing (" + snap.missingTitles.Count + "):</b></color>  " + (snap.missingTitles.Count > 0 ? string.Join(", ", snap.missingTitles) : PpeStrings.NoneText) +
-                (string.IsNullOrEmpty(profileNote) ? string.Empty : "\n<color=#FBBF24>" + profileNote + "</color>");
+            string meta = "<color=#FBBF24><b>" + PpeStrings.ReportTimeLabel + ":</b></color>  " + snap.elapsedSeconds.ToString("F0") + " s\n" +
+                          "<color=#2ED573><b>" + PpeStrings.ReportRequiredLabel + ":</b></color>  " + confirmedLine + "\n" +
+                          "<color=#F87171><b>" + PpeStrings.ReportNotSeenLabel + ":</b></color>  " + missingLine;
+            if (cleared)
+                meta += "\n<color=#2ED573>" + PpeStrings.ReportAllConfirmed + "</color>";
+            else if (!string.IsNullOrEmpty(profileNote))
+                meta += "\n<color=#94A3B8>" + profileNote + "</color>";
+            metaText.text = meta;
 
             float cardWidth = ((RectTransform)root.transform).rect.width;
             if (cardWidth < 100f) cardWidth = 1080f;
             float textWidth = Mathf.Max(240f, cardWidth - 72f);
-            float textHeight = metaText.GetPreferredValues(metaText.text, textWidth, 0f).y;
-            float metaCardHeight = Mathf.Max(200f, Mathf.Ceil(textHeight + 40f));
+            float textHeight = InspectionUiFactory.MeasureTextHeight(metaText, metaText.text, textWidth);
+            float metaCardHeight = Mathf.Max(184f, Mathf.Ceil(textHeight + 44f));
             metaCardLayout.minHeight = metaCardHeight;
             metaCardLayout.preferredHeight = metaCardHeight;
 
@@ -137,37 +143,42 @@ namespace CoalMineVR.ArInspection.Ppe
             {
                 PpeItemEvaluation item = snap.items[i];
                 bool ok = item.status == PpeItemStatus.Confirmed;
-                Color rowBorder = ok
+                Color rowColor = ok
                     ? InspectionUiFactory.ColGreen
                     : (item.isRequired ? InspectionUiFactory.ColRed : InspectionUiFactory.ColAmber);
+                string statusTxt = ok
+                    ? PpeStrings.StatusOk
+                    : (item.isRequired ? PpeStrings.StatusMissing : PpeStrings.StatusNotSeen);
 
                 RectTransform row = InspectionUiFactory.MakeBorderedPanel("PpeRow_" + i, listContent,
-                    rowBorder, InspectionUiFactory.ColSubCard, 2f, false);
-                InspectionUiFactory.AddLayoutElement(row.gameObject, 96f, 108f);
-
-                Image sq = InspectionUiFactory.MakeImage("Sq", row, rowBorder, false);
-                sq.rectTransform.anchorMin = new Vector2(0f, 0.5f);
-                sq.rectTransform.anchorMax = new Vector2(0f, 0.5f);
-                sq.rectTransform.pivot = new Vector2(0f, 0.5f);
-                sq.rectTransform.anchoredPosition = new Vector2(20f, 0f);
-                sq.rectTransform.sizeDelta = new Vector2(30f, 30f);
-
-                string statusTxt = ok ? PpeStrings.StatusOk : (item.isRequired ? PpeStrings.StatusMissing : PpeStrings.StatusWaiting);
+                    Color.Lerp(InspectionUiFactory.ColBorder, rowColor, 0.55f),
+                    InspectionUiFactory.ColSubCard, 2f, false);
+                InspectionUiFactory.AddLayoutElement(row.gameObject, 86f, 96f);
 
                 TextMeshProUGUI txt = InspectionUiFactory.MakeText("Txt", row, "<b>" + item.title + "</b>",
-                    26f, InspectionUiFactory.ColText, TextAlignmentOptions.MidlineLeft, FontStyles.Normal, true);
+                    26f, InspectionUiFactory.ColText, TextAlignmentOptions.MidlineLeft, FontStyles.Bold, true);
+                txt.enableAutoSizing = true;
+                txt.fontSizeMin = 20f;
+                txt.fontSizeMax = 26f;
                 txt.rectTransform.anchorMin = new Vector2(0f, 0f);
                 txt.rectTransform.anchorMax = new Vector2(1f, 1f);
-                txt.rectTransform.offsetMin = new Vector2(66f, 8f);
-                txt.rectTransform.offsetMax = new Vector2(-168f, -8f);
+                txt.rectTransform.offsetMin = new Vector2(20f, 8f);
+                txt.rectTransform.offsetMax = new Vector2(-196f, -8f);
 
-                TextMeshProUGUI status = InspectionUiFactory.MakeText("Status", row, statusTxt,
-                    26f, rowBorder, TextAlignmentOptions.MidlineRight, FontStyles.Bold, true);
-                status.rectTransform.anchorMin = new Vector2(1f, 0f);
-                status.rectTransform.anchorMax = new Vector2(1f, 1f);
-                status.rectTransform.pivot = new Vector2(1f, 0.5f);
-                status.rectTransform.offsetMin = new Vector2(-156f, 8f);
-                status.rectTransform.offsetMax = new Vector2(-20f, -8f);
+                RectTransform pill = InspectionUiFactory.MakeBorderedPanel("StatusPill", row,
+                    rowColor, new Color(rowColor.r * 0.24f, rowColor.g * 0.24f, rowColor.b * 0.24f, 0.96f), 1.5f, false);
+                pill.anchorMin = new Vector2(1f, 0.5f);
+                pill.anchorMax = new Vector2(1f, 0.5f);
+                pill.pivot = new Vector2(1f, 0.5f);
+                pill.anchoredPosition = new Vector2(-14f, 0f);
+                pill.sizeDelta = new Vector2(170f, 42f);
+
+                TextMeshProUGUI status = InspectionUiFactory.MakeText("Status", pill, statusTxt,
+                    21f, rowColor, TextAlignmentOptions.Center, FontStyles.Bold, true);
+                status.enableAutoSizing = true;
+                status.fontSizeMin = 17f;
+                status.fontSizeMax = 21f;
+                InspectionUiFactory.Stretch(status.rectTransform, 6f);
             }
 
             root.SetActive(true);

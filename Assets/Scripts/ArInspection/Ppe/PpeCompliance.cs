@@ -290,13 +290,14 @@ namespace CoalMineVR.ArInspection.Ppe
                 if (d.confidence < minItemConf) continue;
 
                 Vector2 center = d.normBox.center;
-                if (!expandedBox.Contains(center)) continue;
+                if (!IsNearSubject(d.normBox, center, subjectBox, expandedBox)) continue;
 
                 float vFrac = subjectBox.height > 1e-5f
                     ? (center.y - subjectBox.yMin) / subjectBox.height
                     : 0.5f;
 
-                if (vFrac < tc.anchorMin || vFrac > tc.anchorMax) continue;
+                // Small tolerance on the vertical band so PPE near a band edge still counts.
+                if (vFrac < tc.anchorMin - BandTolerance || vFrac > tc.anchorMax + BandTolerance) continue;
 
                 if (isPos && d.confidence > bestPosConf) bestPosConf = d.confidence;
                 if (isNeg && d.confidence > bestNegConf) bestNegConf = d.confidence;
@@ -305,6 +306,29 @@ namespace CoalMineVR.ArInspection.Ppe
             if (bestPosConf < 0f) return false;
             if (bestNegConf >= 0f && bestNegConf > bestPosConf) return false;
             return true;
+        }
+
+        private const float BandTolerance = 0.06f;
+        private const float MinOverlapFraction = 0.20f;
+
+        /// <summary>
+        /// A PPE box belongs to the subject when its center is in the expanded person box,
+        /// or when a meaningful part of the PPE box overlaps the person box.
+        /// </summary>
+        private static bool IsNearSubject(Rect itemBox, Vector2 itemCenter, Rect subjectBox, Rect expandedBox)
+        {
+            if (expandedBox.Contains(itemCenter)) return true;
+
+            float ix1 = Mathf.Max(itemBox.xMin, subjectBox.xMin);
+            float iy1 = Mathf.Max(itemBox.yMin, subjectBox.yMin);
+            float ix2 = Mathf.Min(itemBox.xMax, subjectBox.xMax);
+            float iy2 = Mathf.Min(itemBox.yMax, subjectBox.yMax);
+            float iw = ix2 - ix1;
+            float ih = iy2 - iy1;
+            if (iw <= 0f || ih <= 0f) return false;
+
+            float itemArea = Mathf.Max(1e-6f, itemBox.width * itemBox.height);
+            return (iw * ih) / itemArea >= MinOverlapFraction;
         }
 
         private static bool MatchesAny(string[] list, string name)

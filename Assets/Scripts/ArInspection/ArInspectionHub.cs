@@ -64,6 +64,7 @@ namespace CoalMineVR.ArInspection
         private TextMeshProUGUI flowTriggerTag;
         private TextMeshProUGUI flowTitleText;
         private TextMeshProUGUI flowBodyText;
+        private RectTransform flowScrollRT;
         private RectTransform flowListContent;
         private GameObject flowCardActions;
         private GameObject flowDecisionActions;
@@ -72,6 +73,8 @@ namespace CoalMineVR.ArInspection
         private TextMeshProUGUI flowNextLabel;
         private Image flowCardBorder;
         private GameObject flowTimerBar;
+        private GameObject flowTimerChip;
+        private Image flowTimerChipBorder;
         private Image flowTimerFill;
         private TextMeshProUGUI flowTimerText;
 
@@ -156,6 +159,7 @@ namespace CoalMineVR.ArInspection
                 lastScreenSize = new Vector2Int(Screen.width, Screen.height);
                 InspectionUiFactory.ApplySafeArea(safeAreaRT);
                 UpdateFlowCardLayout();
+                if (flowRoot != null && flowRoot.activeSelf) LayoutFlowBody();
             }
 
             if (toastRemaining > 0f && toastPanel != null)
@@ -201,6 +205,7 @@ namespace CoalMineVR.ArInspection
             questionSecondsShown = -1;
             questionTimerActive = true;
             if (flowTimerBar != null) flowTimerBar.SetActive(true);
+            if (flowTimerChip != null) flowTimerChip.SetActive(true);
             RefreshQuestionTimerUi();
         }
 
@@ -209,26 +214,29 @@ namespace CoalMineVR.ArInspection
             questionTimerActive = false;
             questionSecondsShown = -1;
             if (flowTimerBar != null) flowTimerBar.SetActive(false);
+            if (flowTimerChip != null) flowTimerChip.SetActive(false);
             if (flowTimerText != null) flowTimerText.text = string.Empty;
         }
 
         private void RefreshQuestionTimerUi()
         {
             int secs = Mathf.CeilToInt(questionTimeRemaining);
+            Color timerCol = questionTimeRemaining <= 10f
+                ? InspectionUiFactory.ColRed
+                : (questionTimeRemaining <= 20f ? InspectionUiFactory.ColAmber : InspectionUiFactory.ColGreen);
+
             if (flowTimerText != null && secs != questionSecondsShown)
             {
                 questionSecondsShown = secs;
-                flowTimerText.text = "TIME " + secs + "s";
-                flowTimerText.color = questionTimeRemaining <= 10f
-                    ? InspectionUiFactory.ColRed
-                    : (questionTimeRemaining <= 20f ? InspectionUiFactory.ColAmber : InspectionUiFactory.ColText);
+                flowTimerText.text = "TIME  " + secs + "s";
+                flowTimerText.color = timerCol;
             }
+            if (flowTimerChipBorder != null)
+                flowTimerChipBorder.color = timerCol;
             if (flowTimerFill != null)
             {
                 flowTimerFill.fillAmount = Mathf.Clamp01(questionTimeRemaining / QuestionTimeLimit);
-                flowTimerFill.color = questionTimeRemaining <= 10f
-                    ? InspectionUiFactory.ColRed
-                    : (questionTimeRemaining <= 20f ? InspectionUiFactory.ColAmber : InspectionUiFactory.ColGreen);
+                flowTimerFill.color = timerCol;
             }
         }
 
@@ -240,7 +248,7 @@ namespace CoalMineVR.ArInspection
             {
                 InspectionStorage.AppendItemLog(entry.record);
                 RefreshInspectionHud();
-                ShowToast("Time up", 2.0f);
+                ShowToast(InspectionStrings.ReportTimeUp, 2.0f);
             }
             RenderFlowStep();
         }
@@ -573,15 +581,13 @@ namespace CoalMineVR.ArInspection
 
             flowTitleText.text = pres.item.title;
             flowCategoryTag.text = string.IsNullOrEmpty(pres.item.category) ? "EQUIPMENT" : pres.item.category.ToUpperInvariant();
-            flowTriggerTag.text = InspectionStrings.FormatScanConfirmed(pres.trigger);
-            flowTriggerTag.color = InspectionUiFactory.ColGreen;
+            if (flowTriggerTag != null) flowTriggerTag.gameObject.SetActive(false);
 
             if (pres.alreadyInspected)
             {
                 flowStepTag.text = InspectionStrings.AlreadyInspectedTitle;
                 flowBodyText.text = InspectionStrings.AlreadyInspectedBody;
                 flowCardBorder.color = InspectionUiFactory.ColAmber;
-                flowTriggerTag.color = InspectionUiFactory.ColAmber;
                 flowCardActions.SetActive(true);
                 ShowFlow();
                 return;
@@ -622,35 +628,69 @@ namespace CoalMineVR.ArInspection
 
         private void PopulateChecksList(ActiveItemPresentation pres)
         {
+            float cardW = CurrentFlowCardWidth();
             for (int i = 0; i < pres.checks.Count; i++)
             {
                 PresentedCheck chk = pres.checks[i];
                 RectTransform row = InspectionUiFactory.MakeBorderedPanel("CheckRow_" + i, flowListContent,
                     InspectionUiFactory.ColBorder, InspectionUiFactory.ColSubCard, 2f, false);
-                InspectionUiFactory.AddLayoutElement(row.gameObject, 108f, 116f);
 
                 TextMeshProUGUI txt = InspectionUiFactory.MakeText("CheckTxt", row,
                     "<color=#38BDF8><b>" + chk.label + ":</b></color>  " + chk.text,
-                    24f, InspectionUiFactory.ColText, TextAlignmentOptions.MidlineLeft, FontStyles.Normal, true);
+                    25f, InspectionUiFactory.ColText, TextAlignmentOptions.MidlineLeft, FontStyles.Normal, true);
+                txt.fontSizeMin = 20f;
+                txt.fontSizeMax = 25f;
+                txt.lineSpacing = 4f;
                 txt.overflowMode = TextOverflowModes.Overflow;
                 InspectionUiFactory.Stretch(txt.rectTransform, 14f);
+
+                float pref = InspectionUiFactory.MeasureTextHeight(txt, txt.text, Mathf.Max(160f, cardW - 80f));
+                float rowH = Mathf.Max(108f, pref + 34f);
+                InspectionUiFactory.AddLayoutElement(row.gameObject, rowH, rowH);
             }
         }
 
         private void PopulateQuestionOptions(ActiveItemPresentation pres)
         {
+            float cardW = CurrentFlowCardWidth();
             for (int i = 0; i < pres.shuffledOptions.Length; i++)
             {
                 int slot = i;
                 string optText = (char)('A' + i) + ".  " + pres.shuffledOptions[i];
                 Button btn = InspectionUiFactory.MakeButton("OptionBtn_" + i, flowListContent, optText,
-                    InspectionUiFactory.ColCyanBtn, InspectionUiFactory.ColCyan, 25f, () => OnQuestionOptionPicked(slot), out TextMeshProUGUI lbl);
+                    InspectionUiFactory.ColCyanBtn, InspectionUiFactory.ColCyan, 28f, () => OnQuestionOptionPicked(slot), out TextMeshProUGUI lbl);
                 lbl.alignment = TextAlignmentOptions.MidlineLeft;
+                lbl.fontStyle = FontStyles.Normal;
+                lbl.fontSizeMax = 28f;
+                lbl.fontSizeMin = 22f;
+                lbl.lineSpacing = 4f;
                 lbl.overflowMode = TextOverflowModes.Overflow;
-                lbl.rectTransform.offsetMin = new Vector2(24f, 8f);
-                lbl.rectTransform.offsetMax = new Vector2(-18f, -8f);
-                InspectionUiFactory.AddLayoutElement(btn.gameObject, InspectionUiFactory.MinTouchSize, 120f);
+                lbl.rectTransform.offsetMin = new Vector2(26f, 12f);
+                lbl.rectTransform.offsetMax = new Vector2(-20f, -12f);
+
+                float pref = InspectionUiFactory.MeasureTextHeight(lbl, optText, Mathf.Max(140f, cardW - 100f));
+                float rowH = Mathf.Max(InspectionUiFactory.MinTouchSize, pref + 42f);
+                InspectionUiFactory.AddLayoutElement(btn.gameObject, rowH, rowH);
             }
+        }
+
+        private float CurrentFlowCardWidth()
+        {
+            if (flowCardWidth > 0f) return flowCardWidth;
+            if (flowCardRT != null && flowCardRT.rect.width > 100f) return flowCardRT.rect.width;
+            return 940f;
+        }
+
+        private void LayoutFlowBody()
+        {
+            if (flowBodyText == null || flowScrollRT == null) return;
+            float bodyW = Mathf.Max(200f, CurrentFlowCardWidth() - 48f);
+            string value = flowBodyText.text ?? string.Empty;
+            float pref = string.IsNullOrEmpty(value) ? 0f : InspectionUiFactory.MeasureTextHeight(flowBodyText, value, bodyW);
+            float bodyH = Mathf.Clamp(pref + 10f, 96f, 340f);
+            flowBodyText.rectTransform.offsetMin = new Vector2(24f, -168f - bodyH);
+            flowBodyText.rectTransform.offsetMax = new Vector2(-24f, -168f);
+            flowScrollRT.offsetMax = new Vector2(-18f, -(168f + bodyH + 8f));
         }
 
         private void RenderResultStep(ActiveItemPresentation pres)
@@ -683,11 +723,17 @@ namespace CoalMineVR.ArInspection
 
             RectTransform expBox = InspectionUiFactory.MakeBorderedPanel("ExplanationBox", flowListContent,
                 InspectionUiFactory.ColBorder, InspectionUiFactory.ColSubCard, 2f, false);
-            InspectionUiFactory.AddLayoutElement(expBox.gameObject, 180f, 220f);
             TextMeshProUGUI expTxt = InspectionUiFactory.MakeText("ExpText", expBox,
                 "<color=#FBBF24><b>" + InspectionStrings.ExplanationHeader + "</b></color>\n" + pres.question.explanation,
-                24f, InspectionUiFactory.ColText, TextAlignmentOptions.TopLeft, FontStyles.Normal, true);
+                25f, InspectionUiFactory.ColText, TextAlignmentOptions.TopLeft, FontStyles.Normal, true);
+            expTxt.fontSizeMin = 20f;
+            expTxt.fontSizeMax = 25f;
+            expTxt.lineSpacing = 4f;
+            expTxt.overflowMode = TextOverflowModes.Overflow;
             InspectionUiFactory.Stretch(expTxt.rectTransform, 16f);
+            float expPref = InspectionUiFactory.MeasureTextHeight(expTxt, expTxt.text, Mathf.Max(160f, CurrentFlowCardWidth() - 84f));
+            float expH = Mathf.Max(150f, expPref + 38f);
+            InspectionUiFactory.AddLayoutElement(expBox.gameObject, expH, expH);
 
             flowResultActions.SetActive(true);
             resultWaitRemaining = ResultMinReadSeconds;
@@ -713,6 +759,38 @@ namespace CoalMineVR.ArInspection
         private void OnQuestionOptionPicked(int slot)
         {
             StopQuestionTimer();
+            ActiveItemPresentation pres = engine.ActivePresentation;
+            if (pres == null || pres.question == null) return;
+
+            // Brief colour feedback (green = correct, red = picked but wrong) before showing the result.
+            int correctIndex = pres.question.correctIndex;
+            if (flowListContent != null)
+            {
+                for (int i = 0; i < flowListContent.childCount; i++)
+                {
+                    Button b = flowListContent.GetChild(i).GetComponent<Button>();
+                    if (b == null) continue;
+                    b.interactable = false;
+                    Color fb = i == correctIndex
+                        ? InspectionUiFactory.ColGreen
+                        : (i == slot ? InspectionUiFactory.ColRed : InspectionUiFactory.ColBorder);
+                    Image borderImg = b.targetGraphic as Image;
+                    if (borderImg != null) borderImg.color = fb;
+                    Transform fill = b.transform.Find("Fill");
+                    Image fillImg = fill != null ? fill.GetComponent<Image>() : null;
+                    if (fillImg != null)
+                        fillImg.color = new Color(fb.r * 0.28f, fb.g * 0.28f, fb.b * 0.28f, 1f);
+                }
+            }
+
+            StartCoroutine(SubmitAnswerAfterFeedback(slot));
+        }
+
+        private System.Collections.IEnumerator SubmitAnswerAfterFeedback(int slot)
+        {
+            yield return new WaitForSecondsRealtime(0.35f);
+            if (engine.CurrentStep != ItemFlowStep.Question) yield break;
+
             SessionItemEntry entry = engine.SubmitAnswer(slot);
             if (entry != null)
             {
@@ -732,6 +810,7 @@ namespace CoalMineVR.ArInspection
         private void ShowFlow()
         {
             UpdateFlowCardLayout();
+            LayoutFlowBody();
             if (flowRoot != null) flowRoot.SetActive(true);
             if (persistentModeBtn != null) persistentModeBtn.gameObject.SetActive(false);
             OnFlowVisibilityChanged?.Invoke(true);
@@ -911,7 +990,7 @@ namespace CoalMineVR.ArInspection
 
             // Small persistent Mode button on top layer (used in Quick Scan, Inspection, and QR)
             persistentModeBtn = InspectionUiFactory.MakeButton("BtnPersistentMode", safeAreaRT, InspectionStrings.BtnMode,
-                InspectionUiFactory.ColMutedBtn, InspectionUiFactory.ColCyan, 24f, RequestModeChange, out _);
+                InspectionUiFactory.ColMutedBtn, InspectionUiFactory.ColCyan, 26f, RequestModeChange, out _);
             PlacePersistentModeButton(false);
             persistentModeBtn.gameObject.SetActive(false);
         }
@@ -930,14 +1009,16 @@ namespace CoalMineVR.ArInspection
             topBar.offsetMax = new Vector2(-16f, -16f);
 
             hudStatsText = InspectionUiFactory.MakeText("StatsText", topBar, "INSPECTED: 0   |   SCORE: 0 / 0",
-                24f, InspectionUiFactory.ColText, TextAlignmentOptions.MidlineLeft, FontStyles.Bold, true);
+                26f, InspectionUiFactory.ColText, TextAlignmentOptions.MidlineLeft, FontStyles.Bold, true);
+            hudStatsText.fontSizeMin = 20f;
+            hudStatsText.fontSizeMax = 26f;
             hudStatsText.rectTransform.anchorMin = new Vector2(0f, 0f);
             hudStatsText.rectTransform.anchorMax = new Vector2(1f, 1f);
             hudStatsText.rectTransform.offsetMin = new Vector2(20f, 8f);
             hudStatsText.rectTransform.offsetMax = new Vector2(-336f, -8f);
 
             Button finishBtn = InspectionUiFactory.MakeButton("BtnFinishInspection", topBar, InspectionStrings.BtnFinishInspection,
-                InspectionUiFactory.ColGreenBtn, InspectionUiFactory.ColGreen, 21f, FinishInspectionSession, out _);
+                InspectionUiFactory.ColGreenBtn, InspectionUiFactory.ColGreen, 24f, FinishInspectionSession, out _);
             RectTransform fRT = (RectTransform)finishBtn.transform;
             fRT.anchorMin = new Vector2(1f, 0.5f);
             fRT.anchorMax = new Vector2(1f, 0.5f);
@@ -946,7 +1027,9 @@ namespace CoalMineVR.ArInspection
             fRT.sizeDelta = new Vector2(304f, InspectionUiFactory.MinTouchSize);
 
             hudPromptText = InspectionUiFactory.MakeText("PromptText", inspectionHudRoot.transform, InspectionStrings.PromptPointCamera,
-                25f, InspectionUiFactory.ColAmber, TextAlignmentOptions.Center, FontStyles.Bold, true);
+                27f, InspectionUiFactory.ColAmber, TextAlignmentOptions.Center, FontStyles.Bold, true);
+            hudPromptText.fontSizeMin = 22f;
+            hudPromptText.fontSizeMax = 27f;
             hudPromptText.rectTransform.anchorMin = new Vector2(0f, 0f);
             hudPromptText.rectTransform.anchorMax = new Vector2(1f, 0f);
             hudPromptText.rectTransform.pivot = new Vector2(0.5f, 0f);
@@ -972,57 +1055,74 @@ namespace CoalMineVR.ArInspection
             card.sizeDelta = new Vector2(940f, 980f);
             flowCardBorder = card.GetComponent<Image>();
 
-            flowStepTag = InspectionUiFactory.MakeText("StepTag", card, string.Empty, 21f,
+            flowStepTag = InspectionUiFactory.MakeText("StepTag", card, string.Empty, 23f,
                 InspectionUiFactory.ColAmber, TextAlignmentOptions.Left, FontStyles.Bold, true);
+            flowStepTag.fontSizeMin = 19f;
+            flowStepTag.fontSizeMax = 23f;
             flowStepTag.rectTransform.anchorMin = new Vector2(0f, 1f);
-            flowStepTag.rectTransform.anchorMax = new Vector2(0.62f, 1f);
+            flowStepTag.rectTransform.anchorMax = new Vector2(1f, 1f);
             flowStepTag.rectTransform.offsetMin = new Vector2(24f, -48f);
-            flowStepTag.rectTransform.offsetMax = new Vector2(-8f, -16f);
+            flowStepTag.rectTransform.offsetMax = new Vector2(-200f, -16f);
 
-            flowCategoryTag = InspectionUiFactory.MakeText("CatTag", card, string.Empty, 20f,
-                InspectionUiFactory.ColCyan, TextAlignmentOptions.Right, FontStyles.Bold, true);
-            flowCategoryTag.rectTransform.anchorMin = new Vector2(0.62f, 1f);
+            flowCategoryTag = InspectionUiFactory.MakeText("CatTag", card, string.Empty, 21f,
+                InspectionUiFactory.ColCyan, TextAlignmentOptions.Left, FontStyles.Bold, true);
+            flowCategoryTag.fontSizeMin = 15f;
+            flowCategoryTag.fontSizeMax = 21f;
+            flowCategoryTag.rectTransform.anchorMin = new Vector2(0f, 1f);
             flowCategoryTag.rectTransform.anchorMax = new Vector2(1f, 1f);
-            flowCategoryTag.rectTransform.offsetMin = new Vector2(8f, -48f);
-            flowCategoryTag.rectTransform.offsetMax = new Vector2(-176f, -16f);
+            flowCategoryTag.rectTransform.offsetMin = new Vector2(24f, -146f);
+            flowCategoryTag.rectTransform.offsetMax = new Vector2(-24f, -116f);
 
-            flowTimerText = InspectionUiFactory.MakeText("TimerText", card, string.Empty, 21f,
-                InspectionUiFactory.ColText, TextAlignmentOptions.Right, FontStyles.Bold, true);
-            flowTimerText.rectTransform.anchorMin = new Vector2(1f, 1f);
-            flowTimerText.rectTransform.anchorMax = new Vector2(1f, 1f);
-            flowTimerText.rectTransform.pivot = new Vector2(1f, 1f);
-            flowTimerText.rectTransform.anchoredPosition = new Vector2(-24f, -14f);
-            flowTimerText.rectTransform.sizeDelta = new Vector2(146f, 34f);
+            // Prominent countdown chip in the top-right corner.
+            RectTransform timerChip = InspectionUiFactory.MakeBorderedPanel("TimerChip", card,
+                InspectionUiFactory.ColGreen, new Color(0.10f, 0.14f, 0.20f, 0.96f), 2f, false);
+            timerChip.anchorMin = new Vector2(1f, 1f);
+            timerChip.anchorMax = new Vector2(1f, 1f);
+            timerChip.pivot = new Vector2(1f, 1f);
+            timerChip.anchoredPosition = new Vector2(-16f, -8f);
+            timerChip.sizeDelta = new Vector2(176f, 52f);
+            flowTimerChip = timerChip.gameObject;
+            flowTimerChipBorder = timerChip.GetComponent<Image>();
+            flowTimerChip.SetActive(false);
 
-            flowTitleText = InspectionUiFactory.MakeText("ItemTitle", card, string.Empty, 34f,
+            flowTimerText = InspectionUiFactory.MakeText("TimerText", timerChip, string.Empty, 24f,
+                InspectionUiFactory.ColGreen, TextAlignmentOptions.Center, FontStyles.Bold, true);
+            flowTimerText.enableAutoSizing = true;
+            flowTimerText.fontSizeMin = 19f;
+            flowTimerText.fontSizeMax = 24f;
+            InspectionUiFactory.Stretch(flowTimerText.rectTransform, 6f);
+
+            flowTitleText = InspectionUiFactory.MakeText("ItemTitle", card, string.Empty, 36f,
                 Color.white, TextAlignmentOptions.Left, FontStyles.Bold, true);
+            flowTitleText.fontSizeMin = 28f;
+            flowTitleText.fontSizeMax = 36f;
             flowTitleText.rectTransform.anchorMin = new Vector2(0f, 1f);
             flowTitleText.rectTransform.anchorMax = new Vector2(1f, 1f);
-            flowTitleText.rectTransform.offsetMin = new Vector2(24f, -108f);
-            flowTitleText.rectTransform.offsetMax = new Vector2(-24f, -52f);
+            flowTitleText.rectTransform.offsetMin = new Vector2(24f, -114f);
+            flowTitleText.rectTransform.offsetMax = new Vector2(-200f, -58f);
 
-            flowTriggerTag = InspectionUiFactory.MakeText("TriggerTag", card, string.Empty, 19f,
+            flowTriggerTag = InspectionUiFactory.MakeText("TriggerTag", card, string.Empty, 21f,
                 InspectionUiFactory.ColMuted, TextAlignmentOptions.Left, FontStyles.Bold, true);
-            flowTriggerTag.rectTransform.anchorMin = new Vector2(0f, 1f);
-            flowTriggerTag.rectTransform.anchorMax = new Vector2(1f, 1f);
-            flowTriggerTag.rectTransform.offsetMin = new Vector2(24f, -140f);
-            flowTriggerTag.rectTransform.offsetMax = new Vector2(-24f, -110f);
+            flowTriggerTag.gameObject.SetActive(false);
 
-            flowBodyText = InspectionUiFactory.MakeText("BodyText", card, string.Empty, 26f,
+            flowBodyText = InspectionUiFactory.MakeText("BodyText", card, string.Empty, 28f,
                 InspectionUiFactory.ColText, TextAlignmentOptions.TopLeft, FontStyles.Normal, true);
+            flowBodyText.fontSizeMin = 22f;
+            flowBodyText.fontSizeMax = 28f;
+            flowBodyText.lineSpacing = 4f;
             flowBodyText.overflowMode = TextOverflowModes.Overflow;
             flowBodyText.rectTransform.anchorMin = new Vector2(0f, 1f);
             flowBodyText.rectTransform.anchorMax = new Vector2(1f, 1f);
-            flowBodyText.rectTransform.offsetMin = new Vector2(24f, -312f);
-            flowBodyText.rectTransform.offsetMax = new Vector2(-24f, -160f);
+            flowBodyText.rectTransform.offsetMin = new Vector2(24f, -320f);
+            flowBodyText.rectTransform.offsetMax = new Vector2(-24f, -168f);
 
             RectTransform timerBg = InspectionUiFactory.MakeBorderedPanel("TimerBar", card,
                 InspectionUiFactory.ColBorder, new Color(0.12f, 0.16f, 0.22f, 0.95f), 2f, false);
             timerBg.anchorMin = new Vector2(0f, 1f);
             timerBg.anchorMax = new Vector2(1f, 1f);
             timerBg.pivot = new Vector2(0.5f, 1f);
-            timerBg.offsetMin = new Vector2(24f, -150f);
-            timerBg.offsetMax = new Vector2(-24f, -140f);
+            timerBg.offsetMin = new Vector2(24f, -162f);
+            timerBg.offsetMax = new Vector2(-24f, -152f);
             flowTimerFill = InspectionUiFactory.MakeImage("TimerFill", timerBg, InspectionUiFactory.ColAmber, false);
             flowTimerFill.type = Image.Type.Filled;
             flowTimerFill.fillMethod = Image.FillMethod.Horizontal;
@@ -1033,10 +1133,11 @@ namespace CoalMineVR.ArInspection
 
             ScrollRect scroll = InspectionUiFactory.MakeVerticalScroll("FlowScroll", card, out flowListContent, 12f, 8);
             RectTransform scrollRT = (RectTransform)scroll.transform;
+            flowScrollRT = scrollRT;
             scrollRT.anchorMin = new Vector2(0f, 0f);
             scrollRT.anchorMax = new Vector2(1f, 1f);
             scrollRT.offsetMin = new Vector2(18f, 168f);
-            scrollRT.offsetMax = new Vector2(-18f, -318f);
+            scrollRT.offsetMax = new Vector2(-18f, -326f);
 
             RectTransform actionArea = InspectionUiFactory.MakeRect("ActionArea", card);
             actionArea.anchorMin = new Vector2(0f, 0f);
@@ -1096,21 +1197,26 @@ namespace CoalMineVR.ArInspection
             box.sizeDelta = new Vector2(860f, 440f);
 
             TextMeshProUGUI title = InspectionUiFactory.MakeText("ConfirmTitle", box, InspectionStrings.ConfirmTitle,
-                32f, InspectionUiFactory.ColAmber, TextAlignmentOptions.Center, FontStyles.Bold, true);
+                34f, InspectionUiFactory.ColAmber, TextAlignmentOptions.Center, FontStyles.Bold, true);
+            title.fontSizeMin = 26f;
+            title.fontSizeMax = 34f;
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
             title.rectTransform.offsetMin = new Vector2(24f, -84f);
             title.rectTransform.offsetMax = new Vector2(-24f, -24f);
 
-            confirmMessageText = InspectionUiFactory.MakeText("ConfirmMsg", box, string.Empty, 26f,
+            confirmMessageText = InspectionUiFactory.MakeText("ConfirmMsg", box, string.Empty, 28f,
                 InspectionUiFactory.ColText, TextAlignmentOptions.Center, FontStyles.Normal, true);
+            confirmMessageText.fontSizeMin = 21f;
+            confirmMessageText.fontSizeMax = 28f;
+            confirmMessageText.lineSpacing = 4f;
             confirmMessageText.rectTransform.anchorMin = new Vector2(0f, 0f);
             confirmMessageText.rectTransform.anchorMax = new Vector2(1f, 1f);
             confirmMessageText.rectTransform.offsetMin = new Vector2(32f, 168f);
             confirmMessageText.rectTransform.offsetMax = new Vector2(-32f, -96f);
 
             Button cancelBtn = InspectionUiFactory.MakeButton("BtnCancel", box, InspectionStrings.BtnCancel,
-                InspectionUiFactory.ColMutedBtn, InspectionUiFactory.ColBorder, 26f, HideConfirm, out _);
+                InspectionUiFactory.ColMutedBtn, InspectionUiFactory.ColBorder, 28f, HideConfirm, out _);
             RectTransform cRT = (RectTransform)cancelBtn.transform;
             cRT.anchorMin = new Vector2(0f, 0f);
             cRT.anchorMax = new Vector2(0.49f, 0f);
@@ -1119,7 +1225,7 @@ namespace CoalMineVR.ArInspection
             cRT.offsetMax = new Vector2(-8f, 24f + InspectionUiFactory.MinTouchSize);
 
             Button okBtn = InspectionUiFactory.MakeButton("BtnConfirm", box, InspectionStrings.BtnConfirm,
-                InspectionUiFactory.ColRedBtn, InspectionUiFactory.ColRed, 26f, () =>
+                InspectionUiFactory.ColRedBtn, InspectionUiFactory.ColRed, 28f, () =>
                 {
                     Action cb = confirmOnYes;
                     HideConfirm();
@@ -1145,8 +1251,10 @@ namespace CoalMineVR.ArInspection
             rt.anchoredPosition = new Vector2(0f, 138f);
             rt.sizeDelta = new Vector2(0f, 84f);
 
-            toastLabel = InspectionUiFactory.MakeText("ToastLabel", rt, string.Empty, 24f,
+            toastLabel = InspectionUiFactory.MakeText("ToastLabel", rt, string.Empty, 26f,
                 Color.white, TextAlignmentOptions.Center, FontStyles.Bold, true);
+            toastLabel.fontSizeMin = 20f;
+            toastLabel.fontSizeMax = 26f;
             InspectionUiFactory.Stretch(toastLabel.rectTransform, 12f);
             toastPanel = rt.gameObject;
             toastPanel.SetActive(false);

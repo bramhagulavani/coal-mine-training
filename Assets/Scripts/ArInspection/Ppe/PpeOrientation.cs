@@ -3,33 +3,41 @@ using UnityEngine;
 
 namespace CoalMineVR.ArInspection.Ppe
 {
-    /// <summary>Calibrates and caches the upright rotation for PPE frames and re-calibrates when evidence is lost.</summary>
+    /// <summary>
+    /// Probes {0, 90, 180, 270} rotations frame-by-frame until a rotation clearly yields detections,
+    /// caches the winner per ScreenOrientation, and re-probes when detections are lost for a while.
+    /// Probes are counted in frames (not seconds) so calibration also converges on slow devices.
+    /// </summary>
     public sealed class PpeOrientationController
     {
         public const string PrefKeyPrefix = "CMVR_PpeRot_";
-        private const string PrefKeyVersionSuffix = "_v2";
+        private const string PrefKeyVersionSuffix = "_v3";
 
         private static readonly int[] CandidateRotations = { 0, 90, 180, 270 };
 
-        private const float CalibrationWindowSeconds = 3.0f;
-        private const float CalibrationTimeoutSeconds = 12.0f;
-        private const float WinnerMarginRatio = 1.2f;
-        private const float MinEvidenceForScore = 0.20f;
-        private const float StrongEvidenceThreshold = 0.45f;
-        private const float AbsentEvidenceThreshold = 0.12f;
-        private const float MissingEvidenceGraceSeconds = 2.5f;
-        private const float MinWinnerMean = 0.22f;
-        private const int FramesPerCandidate = 3;
-        private const int MinSamplesPerCandidate = 4;
+        // Each candidate rotation is tested on one frame, then the probe advances to the next.
+        private const int FramesPerCandidate = 1;
+        // Minimum times every candidate must be seen before a winner is picked (~8 frames total).
+        private const int MinProbePasses = 2;
+        // If evidence is still ambiguous after this many passes (~16 frames), pick the best candidate.
+        private const int MaxProbePasses = 4;
+
+        // Evidence = best person confidence + 0.6 * (sum of PPE confidences, capped at 2).
+        private const float MinEvidenceForScore = 0.15f;
+        private const float StrongLockEvidence = 1.05f;
+        private const float MinAcceptEvidence = 0.25f;
+        private const float WinnerMarginRatio = 1.15f;
+        // While locked, weak-but-visible evidence counts as "still seeing a person".
+        private const float KeepEvidenceThreshold = 0.18f;
+        private const float MissingEvidenceGraceSeconds = 4.0f;
 
         private readonly float[] scoreSums = new float[4];
+        private readonly float[] bestEvidence = new float[4];
         private readonly int[] sampleCounts = new int[4];
 
         private bool isCalibrating;
         private int candidateIndex;
         private int candidateFrames;
-        private float calibStartRealtime;
-        private float? firstEvidenceRealtime;
         private int activeRotation;
         private bool activeMirror;
         private bool manualOverride;
@@ -40,6 +48,7 @@ namespace CoalMineVR.ArInspection.Ppe
         public int CurrentRotation => isCalibrating && !manualOverride ? CandidateRotations[candidateIndex] : activeRotation;
         public bool CurrentMirror => activeMirror;
         public bool TimedOutFallbackHint { get; private set; }
+        public int ProbeFrameCount { get; private set; }
 
         public static string PrefKeyFor(ScreenOrientation orientation)
         {
@@ -75,12 +84,11 @@ namespace CoalMineVR.ArInspection.Ppe
             isCalibrating = true;
             candidateIndex = 0;
             candidateFrames = 0;
-            calibStartRealtime = Time.realtimeSinceStartup;
-            lastObserveRealtime = calibStartRealtime;
-            firstEvidenceRealtime = null;
+            ProbeFrameCount = 0;
+            lastObserveRealtime = Time.realtimeSinceStartup;
+            missingEvidenceSeconds = 0f;
             TimedOutFallbackHint = false;
-            Array.Clear(scoreSums, 0, scoreSums.Length);
-            Array.Clear(sampleCounts, 0, sampleCounts.Length);
+            ClearProbeCounters();
         }
 
         public void CycleManualRotation()
@@ -109,122 +117,120 @@ namespace CoalMineVR.ArInspection.Ppe
 
             if (!isCalibrating)
             {
-                if (evidence >= StrongEvidenceThreshold)
+                if (evidence >= KeepEvidenceThreshold)
                 {
                     missingEvidenceSeconds = 0f;
                     TimedOutFallbackHint = false;
                     return;
                 }
 
-                missingEvidenceSeconds += dt * (evidence >= AbsentEvidenceThreshold ? 0.6f : 1f);
+                missingEvidenceSeconds += dt;
                 if (missingEvidenceSeconds >= MissingEvidenceGraceSeconds)
                     StartCalibration();
                 return;
             }
 
+            int idx = candidateIndex;
+            sampleCounts[idx]++;
             if (evidence >= MinEvidenceForScore)
+                scoreSums[idx] += evidence;
+            if (evidence > bestEvidence[idx])
+                bestEvidence[idx] = evidence;
+
+            ProbeFrameCount++;
+
+            // A confident person (+ PPE) on this candidate locks immediately.
+            if (evidence >= StrongLockEvidence)
             {
-                if (!firstEvidenceRealtime.HasValue)
-                    firstEvidenceRealtime = now;
-                scoreSums[candidateIndex] += evidence;
+                AcceptCandidate(idx, orientation, true);
+                return;
             }
-            sampleCounts[candidateIndex]++;
 
             candidateFrames++;
             if (candidateFrames >= FramesPerCandidate)
             {
                 candidateFrames = 0;
-                candidateIndex = (candidateIndex + 1) % 4;
+                candidateIndex = (candidateIndex + 1) % CandidateRotations.Length;
             }
 
-            if (firstEvidenceRealtime.HasValue)
+            int passes = int.MaxValue;
+            for (int i = 0; i < 4; i++)
             {
-                float elapsedSinceEvidence = now - firstEvidenceRealtime.Value;
-                if (elapsedSinceEvidence >= CalibrationWindowSeconds)
-                {
-                    int bestIdx;
-                    float bestMean;
-                    float secondMean;
-                    if (TryGetBestCandidate(out bestIdx, out bestMean, out secondMean))
-                    {
-                        bool clearWinner = bestMean >= MinWinnerMean &&
-                                           (secondMean <= 0.01f || bestMean >= secondMean * WinnerMarginRatio);
-                        if (clearWinner)
-                        {
-                            AcceptCandidate(bestIdx, orientation, true, now);
-                            return;
-                        }
-                    }
-                }
+                if (sampleCounts[i] < passes) passes = sampleCounts[i];
             }
 
-            if (now - calibStartRealtime >= CalibrationTimeoutSeconds)
-            {
-                int bestIdx;
-                float bestMean;
-                float secondMean;
-                if (TryGetBestCandidate(out bestIdx, out bestMean, out secondMean) && bestMean >= 0.15f)
-                {
-                    bool confident = bestMean >= MinWinnerMean &&
-                                     (secondMean <= 0.01f || bestMean >= secondMean * WinnerMarginRatio);
-                    AcceptCandidate(bestIdx, orientation, confident, now);
-                    TimedOutFallbackHint = !confident;
-                    return;
-                }
+            if (passes < MinProbePasses)
+                return;
 
-                TimedOutFallbackHint = true;
-                candidateIndex = 0;
-                candidateFrames = 0;
-                calibStartRealtime = now;
-                firstEvidenceRealtime = null;
-                Array.Clear(scoreSums, 0, scoreSums.Length);
-                Array.Clear(sampleCounts, 0, sampleCounts.Length);
+            int bestIdx;
+            float best;
+            float second;
+            FindBestCandidate(out bestIdx, out best, out second);
+
+            bool clearWinner = best >= MinAcceptEvidence &&
+                               (second <= 0.05f || best >= second * WinnerMarginRatio);
+
+            if (clearWinner)
+            {
+                AcceptCandidate(bestIdx, orientation, true);
+                return;
+            }
+
+            if (passes >= MaxProbePasses)
+            {
+                if (best >= MinAcceptEvidence)
+                {
+                    // Accept the best guess but re-probe automatically if evidence is later lost.
+                    AcceptCandidate(bestIdx, orientation, false);
+                    TimedOutFallbackHint = !clearWinner;
+                }
+                else
+                {
+                    // Nothing useful in view yet; keep cycling fresh probe passes.
+                    ClearProbeCounters();
+                    candidateFrames = 0;
+                    candidateIndex = (idx + 1) % CandidateRotations.Length;
+                }
             }
         }
 
-        private bool TryGetBestCandidate(out int bestIdx, out float bestMean, out float secondMean)
+        private void ClearProbeCounters()
         {
-            bestIdx = -1;
-            bestMean = 0f;
-            secondMean = 0f;
-            for (int i = 0; i < 4; i++)
-            {
-                if (sampleCounts[i] < MinSamplesPerCandidate)
-                    return false;
-            }
+            Array.Clear(scoreSums, 0, scoreSums.Length);
+            Array.Clear(bestEvidence, 0, bestEvidence.Length);
+            Array.Clear(sampleCounts, 0, sampleCounts.Length);
+        }
 
-            float best = -1f;
-            float second = 0f;
-            int idx = -1;
+        private void FindBestCandidate(out int bestIdx, out float best, out float second)
+        {
+            bestIdx = 0;
+            best = -1f;
+            second = 0f;
             for (int i = 0; i < 4; i++)
             {
-                float mean = scoreSums[i] / sampleCounts[i];
-                if (mean > best)
+                float score = bestEvidence[i];
+                if (score > best)
                 {
                     second = Mathf.Max(0f, best);
-                    best = mean;
-                    idx = i;
+                    best = score;
+                    bestIdx = i;
                 }
-                else if (mean > second)
+                else if (score > second)
                 {
-                    second = mean;
+                    second = score;
                 }
             }
-
-            if (idx < 0) return false;
-            bestIdx = idx;
-            bestMean = best;
-            secondMean = second;
-            return true;
+            if (best < 0f) best = 0f;
         }
 
-        private void AcceptCandidate(int idx, ScreenOrientation orientation, bool persist, float now)
+        private void AcceptCandidate(int idx, ScreenOrientation orientation, bool persist)
         {
             activeRotation = CandidateRotations[idx];
             isCalibrating = false;
             candidateFrames = 0;
+            candidateIndex = idx;
             missingEvidenceSeconds = 0f;
-            lastObserveRealtime = now;
+            lastObserveRealtime = Time.realtimeSinceStartup;
             TimedOutFallbackHint = false;
 
             if (persist)
@@ -271,11 +277,8 @@ namespace CoalMineVR.ArInspection.Ppe
                    string.Equals(cls, "boots", StringComparison.OrdinalIgnoreCase) ||
                    string.Equals(cls, "gloves", StringComparison.OrdinalIgnoreCase) ||
                    string.Equals(cls, "glasses", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(cls, "no_helmet", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(cls, "no_vest", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(cls, "no_boots", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(cls, "no_gloves", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(cls, "no_glasses", StringComparison.OrdinalIgnoreCase);
+                   string.Equals(cls, "ear_protection", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(cls, "face_mask", StringComparison.OrdinalIgnoreCase);
         }
     }
 }

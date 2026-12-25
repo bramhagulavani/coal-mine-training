@@ -214,15 +214,10 @@ namespace CoalMineVR.ArInspection.Ppe
                 }
                 else
                 {
+                    // On GPU this returns a view over the completed async readback request;
+                    // Unity owns that memory, so copy and do not dispose it here.
                     NativeArray<float> nativeOut = pendingOutputTensor.DownloadToNativeArray();
-                    try
-                    {
-                        NativeArray<float>.Copy(nativeOut, 0, outputBuffer, 0, count);
-                    }
-                    finally
-                    {
-                        if (nativeOut.IsCreated) nativeOut.Dispose();
-                    }
+                    NativeArray<float>.Copy(nativeOut, 0, outputBuffer, 0, count);
                 }
 
                 if (!IsOutputSane(outputBuffer, count))
@@ -281,14 +276,7 @@ namespace CoalMineVR.ArInspection.Ppe
                 else
                 {
                     NativeArray<float> nativeOut = outTensor.DownloadToNativeArray();
-                    try
-                    {
-                        NativeArray<float>.Copy(nativeOut, 0, outputBuffer, 0, len);
-                    }
-                    finally
-                    {
-                        if (nativeOut.IsCreated) nativeOut.Dispose();
-                    }
+                    NativeArray<float>.Copy(nativeOut, 0, outputBuffer, 0, len);
                 }
 
                 data = outputBuffer;
@@ -335,6 +323,8 @@ namespace CoalMineVR.ArInspection.Ppe
                     worker?.Dispose();
                     worker = new Worker(runtimeModel, BackendType.CPU);
                     activeBackend = BackendType.CPU;
+                    // Give the CPU fallback a clean failure budget instead of inheriting GPU failures.
+                    consecutiveFailures = 0;
                 }
                 catch (Exception cpuEx)
                 {

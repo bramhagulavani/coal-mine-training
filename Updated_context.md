@@ -37,9 +37,9 @@ Underground coal mining is among the most hazardous industrial environments glob
 | **VR Subsystem** | Interaction & VR | XR Interaction Toolkit 3.5.1, OpenXR Plugin 1.17.1, Unity Input System 1.20.0 | Touchscreen virtual joystick, touch-drag look, device gyroscope/IMU sensor tracking. |
 | **UI & Audio** | In-Engine Presentation | TextMesh Pro, Procedural Synthesis | Zero-texture UI drawing, procedural brushed metal shaders, synthesized tones & alarms. |
 | **Client Data Layer**| Sync & Persistence | C# `UnityWebRequest`, Local JSON Serialization | Offline-first local disk logging (`Application.persistentDataPath`), asynchronous HTTP POST sync. |
-| **Backend API** | REST Microservice | Node.js, Express 5.3.0, Mongoose 9.11.4, CORS, Dotenv | Ingestion of trainee session records, health checks, aggregation for the dashboard. |
-| **Database** | Session Persistence | MongoDB (Local `127.0.0.1:27017` / MongoDB Atlas Cloud) | Document schema storing scores, pass/fail status, trainee IDs, modes, and timestamps. |
-| **Trainer Dashboard**| Web Front-end | React 19.3.1, Vite 8.3.4, Tailwind CSS 4.3.3, Lucide React 1.61.0, Recharts 3.10.1 | Industrial supervisory console with live telemetry, pass-rate trends, and filterable tables. |
+| **Backend API** | REST Microservice | Node.js, Express 5.3.0, Mongoose 9.11.4, CORS, Dotenv, Node `crypto` | Ingestion of trainee session records, health checks, aggregation for the dashboard, dashboard accounts and role-based admin routes. |
+| **Database** | Session Persistence | MongoDB (Local `127.0.0.1:27017` / MongoDB Atlas Cloud), canonical database `coalminevr` | Document schema storing scores, pass/fail status, trainee IDs, modes, timestamps, plus `users`, `access_tokens`, and `password_resets` for dashboard auth. |
+| **Trainer Dashboard**| Web Front-end | React 19.3.1, Vite 8.3.4, Tailwind CSS 4.3.3, Lucide React 1.61.0, Recharts 3.10.1 | Industrial supervisory console with sign-in/sign-up/forgot-password auth window, admin access-token console, live telemetry, pass-rate trends, and filterable tables. |
 
 ---
 
@@ -56,6 +56,7 @@ CoalMineVR/
 ├── Assembly-CSharp-Editor.csproj           # Generated C# editor project file
 ├── CoalMineVR.slnx                         # Visual Studio solution file
 ├── README.md                               # Initial project README documentation
+├── context.md                              # Technical reference (architecture, API, data model)
 ├── scenario2.md                            # Complete technical reference for Scenario 2 (BlastingMode)
 ├── Updated_context.md                      # Complete technical context and architecture (This file)
 │
@@ -119,33 +120,38 @@ CoalMineVR/
 │
 └── TrainerDashboard/                       # Full-Stack Supervisor Telemetry Platform
     ├── .env                                # Backend environment configuration (git-ignored)
-    ├── .env.example                        # Example environment template
+    ├── .env.example                        # Example environment template (includes MONGODB_DB + auth vars)
     ├── .gitignore                          # Node & frontend build ignore rules
     ├── DEPLOYMENT.md                       # Atlas + Vercel deployment walkthrough
-    ├── context.md                          # Self-contained TrainerDashboard technical context
+    ├── README.md                           # Backend/dashboard guide (API, auth, DB model, migration)
     ├── package.json                        # Backend npm dependencies (Express 5, Mongoose 9, PDFKit 0.17.2, Node 22.x)
     ├── package-lock.json                   # Backend lockfile
-    ├── server.js                           # Express REST API, serverless DB cache, static public/ & routes
+    ├── server.js                           # Express REST API, auth, serverless DB cache, static public/ & routes
     ├── lib/
     │   └── pdfReport.js                    # PDFKit session report builder
     ├── scripts/
-    │   └── build-frontend.js               # Bundles frontend/dist into public/ for single-project deploy
+    │   ├── build-frontend.js               # Bundles frontend/dist into public/ for single-project deploy
+    │   └── migrate-db.js                   # Idempotent migration of test/sessions_test data into coalminevr
     │
     └── frontend/                           # React + Vite Single Page Application
         ├── .env.example                    # VITE_API_URL template for production builds
+        ├── README.md                       # Frontend structure, auth flow, data source, styling
         ├── index.html                      # HTML entry point with industrial styling
         ├── package.json                    # Frontend dependencies (React 19, Tailwind, Recharts)
         ├── package-lock.json               # Frontend lockfile
         ├── vite.config.js                  # Vite configuration & proxy definitions
         ├── public/                         # Public assets & icons
         └── src/                            # React application source code
-            ├── App.jsx                     # Core industrial monitoring dashboard UI
+            ├── App.jsx                     # Auth gate + industrial monitoring dashboard UI
+            ├── auth.js                     # API base URL, token storage, Authorization helpers
             ├── App.css                     # Component style overrides
             ├── index.css                   # Tailwind CSS imports & base styles
             ├── main.jsx                    # Application DOM mounting script
             ├── assets/                     # Dashboard branding graphics
             └── components/
-                └── SessionDetailModal.jsx  # Session metadata, competency table, event log & PDF link
+                ├── SessionDetailModal.jsx  # Session metadata, competency table, event log & PDF link
+                ├── AuthScreen.jsx          # Sign-in / sign-up / forgot-password window
+                └── AdminAccessModal.jsx    # Admin tokens, user list, password-reset console
 ```
 
 ---
@@ -267,11 +273,13 @@ CoalMineVR/
 
 ### 4.6. Backend Service (`TrainerDashboard/server.js`)
 - **Architecture**: Node.js `22.x` service running Express 5, Mongoose 9, and PDFKit (`0.17.2`, CommonJS-pinned) for server-rendered reports. Exports `app` (`module.exports = app`) for Vercel serverless execution and only invokes `startServer()` when run directly; caches the Mongoose connection (`connectDb()`) across warm serverless invocations while keeping `/` and `/health` alive even if MongoDB is unreachable (`503` on data routes).
+- **Database selection and migration**: `mongoose.connect(MONGODB_URI, { dbName: MONGODB_DB })` pins the database to `coalminevr` (`MONGODB_DB` default), so an Atlas URI without a path can no longer fall back to `test`. The `Session` model uses the canonical `sessions` collection. `npm run migrate-db` (`scripts/migrate-db.js`) is idempotent and non-destructive: it copies auth collections from `test` into `coalminevr` and merges `sessions_test` documents into `sessions` keyed by `sessionId` (backfilling missing fields, leaving legacy collections intact). On the production cluster this consolidated 17 legacy `sessions` + 106 `sessions_test` documents into 123 canonical session documents and copied the default admin from `test.users`.
 - **Single-Project Static Hosting**: `npm run build` (`scripts/build-frontend.js`) builds `frontend/` and copies `dist/` into `TrainerDashboard/public/`, allowing Vercel CDN (or `express.static` locally) to serve the dashboard at `/` alongside `/api/*` and `/health`.
 - **Database Schema** (single `sessions` collection, unique `sessionId` index):
   - `sessionId` (String, required, unique): client-generated `CMVR-...` identifier.
   - `traineeId` (String, required, indexed)
-  - `mode` (String, enum: `['AR', 'VR']`, required)
+  - `mode` (String, enum: `['AR', 'VR', 'AR / VR']`, required)
+  - `trainingSession` (Boolean, parent flag), `trainingSessionId` (String, attempt → parent link)
   - `scenario`, `scenarioTitle` (String)
   - `status` (String, enum: `['in_progress', 'completed', 'abandoned']`)
   - `score`, `totalAnswered`, `percentage`, `passMark` (0-1), `passed`, `errorCount`
@@ -280,22 +288,36 @@ CoalMineVR/
   - `competencies[]` (`code`, `title`, `correct`, `points`, `maxPoints`, `note`)
   - `events[]` (`eventId`, `at`, `elapsedSeconds`, `phase`, `type`, `severity`, `title`, `detail`, `points`)
   - `outcomeSummary`, `legacy`
+- **Dashboard Auth Schema** (Node built-in `crypto`, no new npm dependencies):
+  - `users`: `name`, unique lowercase `email`, `passwordHash` (`salt:scryptHash`), `role` (`admin`/`user`), `tokenVersion`, `lastLoginAt`.
+  - `access_tokens`: `tokenHash` (unique SHA-256), `role`, `label`, creator fields, `expiresAt` (default 24h, max 720h), `usedAt`, `usedByEmail`, `revokedAt`.
+  - `password_resets`: `userId`, `email`, `status` (`pending`/`code_issued`/`completed`), `codeHash` (SHA-256), `codeExpiresAt` (30-minute TTL), issue/completion metadata.
+  - Signed dashboard session token: `base64url(payload).HMAC-SHA256(payload, AUTH_SECRET)` with `sub`, `role`, `tv` (`tokenVersion`), and `exp` (`AUTH_SESSION_HOURS`, default 168h). Sent as `Authorization: Bearer <token>` (or `?token=` for the PDF link). `requireAuth` validates the token; `requireAdmin` guards `/api/admin/*`.
+  - Default admin seeded after each successful connection: `DEFAULT_ADMIN_EMAIL` (`coalvradmin@gmail.com`) / `DEFAULT_ADMIN_PASSWORD` (`admin#VR321`; quote values containing `#` in `.env`).
 - **API Endpoints**:
   - `GET /health`: Service health, uptime, and database connection state.
+  - `POST /api/auth/signup`, `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`: Dashboard account lifecycle.
+  - `GET /api/admin/users`, `GET/POST /api/admin/tokens`, `DELETE /api/admin/tokens/:tokenId`, `GET /api/admin/password-resets`, `POST /api/admin/password-resets/:requestId/code`: Admin console (admin role required).
+  - `POST /api/training-sessions`: Idempotent training-session parent start/complete (`CMVR-TRAINING-...`, device-open).
   - `POST /api/sessions/start`: Creates or reuses an `in_progress` session (idempotent by `sessionId`).
   - `POST /api/sessions/:sessionId/events`: Appends a deduplicated telemetry batch (event cap 1000).
   - `POST /api/sessions/:sessionId/complete`: Upserts the final result, competencies, and remaining events.
   - `POST /api/sessions/:sessionId/abandon`: Marks an early exit while preserving partial telemetry.
-  - `GET /api/sessions`: Paginated/filterable list (`traineeId`, `mode`, `scenario`, `status`, `from`, `to`, `search`, `page`, `limit`).
-  - `GET /api/sessions/:sessionId`: Full session detail (accepts session ID or Mongo `_id`).
-  - `GET /api/sessions/:sessionId/report.pdf`: Server-rendered detailed PDF report (PDFKit).
+  - `GET /api/sessions` (auth): Paginated/filterable list (`traineeId`, `mode`, `scenario`, `status`, `from`, `to`, `search`, `page`, `limit`); excludes attempts at top level then nests them under training parents.
+  - `GET /api/sessions/:sessionId` (auth): Full session detail (accepts session ID or Mongo `_id`).
+  - `GET /api/sessions/:sessionId/report.pdf` (auth): Server-rendered detailed PDF report (PDFKit).
   - `POST /api/sessions`: Legacy score-only ingestion retained for older APKs.
-  - `GET /api/dashboard/results`: Legacy newest-first array retained for older dashboards.
+  - `GET /api/dashboard/results` (auth): Legacy newest-first array retained for older dashboards.
 
 ---
 
 ### 4.7. Trainer Dashboard Frontend (`TrainerDashboard/frontend/`)
 - **Architecture**: Single Page Application built with React 19, Vite, and Tailwind CSS.
+- **Authentication Flow**:
+  - `App.jsx` reads `cmvr_auth_token` / `cmvr_auth_user` from `localStorage`; if missing, it renders `AuthScreen.jsx` (sign in, sign up with an admin-issued access token, or forgot-password request + reset code flow) in the same dark industrial theme (`#FFD966` accents, monospace telemetry styling).
+  - `auth.js` centralises `API_BASE_URL`, token storage, `applyAuthHeader()` (Axios default bearer header), and `authHeaders()`.
+  - A stored token is checked with `GET /api/auth/me`; a `401` on any data call logs the user out and returns to sign-in.
+  - Admins see **ACCESS TOKENS**, opening `AdminAccessModal.jsx` to list users, generate/revoke single-use signup tokens, review password-reset requests, and issue one-time reset codes.
 - **Analytics Visualizations (Recharts)**:
   - *Composed Timeline Chart*: Score bars coloured by each session's recorded pass result, with the 75–80% scenario pass band marked.
   - *Mode Distribution Pie Chart*: Compares AR inspection sessions against VR emergency drills.
@@ -304,7 +326,7 @@ CoalMineVR/
   - Live auto-polling toggle and manual refresh.
   - Multi-criteria filtering: session ID / trainee / device / scenario search, Mode, Scenario, and Status (Passed / Failed / Live).
   - Session table columns: Session ID (+device), Trainee, Scenario, Mode, Score, Status (with per-session pass mark), Duration, Timestamp, and report actions.
-  - Row click opens `SessionDetailModal.jsx`: full metadata, result summary, competency table, event timeline, and a one-click PDF report download.
+  - Row click opens `SessionDetailModal.jsx`: full metadata, result summary, competency table, event timeline, and a one-click PDF report download (token passed in header or `?token=`).
   - Connected status badge dynamically displays the active API host (`SAME ORIGIN` or hostname) rather than a hardcoded port.
   - Honest empty state & offline fallback: When the backend responds with zero sessions, the table renders `"No training sessions recorded yet"` instead of inventing rows; `DEMO_SESSIONS` fallback is used only when the backend is genuinely unreachable, accompanied by a warning banner.
 
@@ -329,14 +351,20 @@ CoalMineVR/
 | **VR Mode** | Dual control mode: Virtual on-screen joystick/gyro look OR fixed physical AR marker walk (`ApplyARWalkMultiplierAndSync`, unobstructed viewfinder, auto Phase 1 trigger) | Fixed & ready for device verification |
 | **VR Mode** | Scenario 2 v2: Live-jitter galvanometer, sentry roadblocks, firing key, misfire cooldown, Android waveform haptics, `S02_BLASTING` session lifecycle & PDF link | Fully functional |
 | **Data Layer**| Offline-first request queue (`offline_queue.jsonl` + `session_audit.jsonl` + `offline_scores.json`), `https://coal-mine-training.vercel.app` default, startup/phone-home auto-flush, idempotent replay & manual retry | Fully functional |
-| **Backend** | Express 5 + Mongoose REST API (`/health`, session lifecycle, filters, detail, buffered PDF report, legacy endpoints) + serverless DB caching | Deployed on Vercel + Atlas |
-| **Dashboard** | React 19 + Vite + Tailwind + Recharts supervisory telemetry portal with session detail modal, PDF download, and honest empty state | Deployed on Vercel (single-project bundle) |
-| **Docs** | Added `TrainerDashboard/context.md`, `TrainerDashboard/DEPLOYMENT.md`, and `scenario2.md` | Up to date |
+| **Backend** | Express 5 + Mongoose REST API (`/health`, session lifecycle, training sessions, filters, detail, buffered PDF report, legacy endpoints) + serverless DB caching | Deployed on Vercel + Atlas |
+| **Backend** | Dashboard authentication (scrypt password hashes, HMAC session tokens, single-use admin signup tokens, forgot-password reset codes) with default admin seeding; no new npm dependencies | Implemented and smoke-tested |
+| **Database** | Canonical `coalminevr` database (`MONGODB_DB` / `dbName`) with unified `sessions` collection and idempotent `npm run migrate-db` consolidation of legacy `test` / `sessions_test` data | Migrated: 123 session docs (17 legacy + 106 from `sessions_test`), auth user copied, source collections retained |
+| **Dashboard** | React 19 + Vite + Tailwind + Recharts supervisory telemetry portal with auth window, admin access console, session detail modal, PDF download, and honest empty state | Deployed on Vercel (single-project bundle) |
+| **Docs** | Updated root `README.md`, `context.md`, `Updated_context.md` (including changelog), `TrainerDashboard/README.md`, `frontend/README.md`, `DEPLOYMENT.md`, and `docs/Guide.md` | Up to date |
 | **Build** | Compiled Android APK (`Builds/CoalMineVR-Test.apk`, 47.8 MB) | Build generated successfully |
 
 ---
 
 ### Recent Changelog (Dec 2026)
+- **2026-12-25 (dashboard auth + database consolidation)**:
+  - **Dashboard authentication:** added the themed sign-in / sign-up / forgot-password window (`AuthScreen.jsx`), token/session helpers (`auth.js`), and the admin console (`AdminAccessModal.jsx`). The backend now exposes `/api/auth/*` and admin-only `/api/admin/*` routes, protects dashboard read/PDF routes with signed HMAC session tokens, seeds default admin `coalvradmin@gmail.com` / `admin#VR321`, issues single-use signup access tokens, and manages administrator-issued password-reset codes. Implemented with Node built-in `crypto` (`scrypt` + HMAC + SHA-256), so no npm dependencies were added.
+  - **Fixed missing historical sessions:** root cause was `MONGODB_URI` having no database name (Mongoose wrote auth data to the default `test` database) while `server.js` hardcoded the `Session` model to `sessions_test`. Fixed by pinning `MONGODB_DB=coalminevr` via `mongoose.connect(..., { dbName })`, pointing `Session` at the canonical `sessions` collection, adding `scripts/migrate-db.js` (`npm run migrate-db`), and updating `.env` / `.env.example`. Migration consolidated 17 existing `coalminevr.sessions` docs plus 106 docs from `coalminevr.sessions_test` into 123 docs in `coalminevr.sessions`, copied the admin account from `test.users`, ensured standard indexes, and preserved all legacy collections as untouched backups. The dashboard now returns 49 top-level sessions (training attempts grouped under parents) instead of 0.
+  - **Docs:** documented the canonical database/collections/indexes, auth routes and environment variables, migration workflow, and troubleshooting in root `README.md`, `context.md`, `Updated_context.md` (this changelog), `TrainerDashboard/README.md`, `TrainerDashboard/frontend/README.md`, `TrainerDashboard/DEPLOYMENT.md`, and `docs/Guide.md`.
 - **2026-12-06 (`9b041f7c`)**: Verified end-to-end running, tuned AR marker speed, upgraded `BackendSync.cs` with `offline_queue.jsonl` auto-flush and `CMVR_TraineeId`/`CMVR_BackendUrl` support, updated `BlastingSimulationManager.cs` (v2), `MainMenuController.cs`, `MineSimulationManager.cs`, and `SmokeMazeController.cs`, and added `TrainerDashboard/context.md` and `scenario2.md`.
 - **2026-12-09 (`8e6251a4`, `f6add9ce`)**: Upgraded UI/UX and theme across the app — `MainMenuController.cs` v6 ("Obsidian Glass & Precision Telemetry"), `MineSimulationManager.cs` v6 (hyper-real vertex-displaced cave architecture, normal/metallic maps, detailed props), `SmokeMazeController.cs` v3 (4-layer volumetric coal dust, heartbeat vignette/audio, 3D retro-reflective escape boards), and `BlastingSimulationManager.cs` / `VRMode.unity` / image library refinements.
 - **2026-12-11 (`24861e8`, `4c37540`, `57bb75f`, `ca0e710`, `612239e`)**: Added full session lifecycle (`BeginSession`, `LogEvent`, `EndSession`, `AbandonSession`), server-rendered PDF reports (`TrainerDashboard/lib/pdfReport.js`), `SessionDetailModal.jsx`, and `TrainerDashboard/DEPLOYMENT.md`; fixed dashboard empty-DB state (`ca0e710`) so empty databases no longer show `DEMO_SESSIONS`.
@@ -385,12 +413,17 @@ cp .env.example .env
 # Install dependencies (first time only)
 npm install
 
+# One-time migration if upgrading from test/sessions_test data
+npm run migrate-db
+
 # Start in development mode (auto-reload)
 npm run dev
 
 # Or start in production mode
 npm start
 ```
+*Environment*: keep `/coalminevr` in `MONGODB_URI`, set `MONGODB_DB=coalminevr`, and set a strong `AUTH_SECRET`. Default admin: `coalvradmin@gmail.com` / `admin#VR321` (override with `DEFAULT_ADMIN_EMAIL` / `DEFAULT_ADMIN_PASSWORD`; quote values containing `#`).
+
 *Health Check*: Open `http://localhost:3000/health` in your browser.
 
 ### 6.4. Running the Trainer Dashboard Frontend
@@ -402,12 +435,12 @@ npm install
 # Start Vite development server
 npm run dev
 ```
-*Dashboard URL*: Open `http://localhost:5173` in your browser.
+*Dashboard URL*: Open `http://localhost:5173` and sign in; new accounts need a single-use access token generated by an admin from **ACCESS TOKENS**.
 
 ### 6.5. Deploying to Cloud Services (Vercel + MongoDB Atlas)
-1. **MongoDB Atlas:** create a free **M0** cluster, add a dedicated read/write user, allow `0.0.0.0/0` (Vercel egress IPs are dynamic), and copy the `mongodb+srv://...` URI. Append `?retryWrites=true&w=majority&maxPoolSize=5`.
-2. **Single-Project Vercel Deployment (Recommended):** import the repo with **Root Directory** `TrainerDashboard`, **Framework Preset** `Express`, **Build Command** `npm run build` (runs `scripts/build-frontend.js` to bundle `frontend/dist` into `public/`), and environment variables `MONGODB_URI` and `VITE_API_URL=/` (same-origin, no CORS). Live production URL: `https://coal-mine-training.vercel.app`.
-3. **Two-Project Split (Optional):** deploy `TrainerDashboard` as the Express API project (`MONGODB_URI`) and `TrainerDashboard/frontend` as a separate Vite project (`VITE_API_URL=https://<backend>.vercel.app`).
+1. **MongoDB Atlas:** create a free **M0** cluster, add a dedicated read/write user, allow `0.0.0.0/0` (Vercel egress IPs are dynamic), and copy the `mongodb+srv://...` URI. Include `/coalminevr` in the path and append `?retryWrites=true&w=majority&maxPoolSize=5`. If upgrading an older deployment, run `npm run migrate-db` locally with this `MONGODB_URI` to copy legacy `test` auth data and merge `sessions_test` into `sessions`.
+2. **Single-Project Vercel Deployment (Recommended):** import the repo with **Root Directory** `TrainerDashboard`, **Framework Preset** `Express`, **Build Command** `npm run build` (runs `scripts/build-frontend.js` to bundle `frontend/dist` into `public/`), and environment variables `MONGODB_URI` (with `/coalminevr`), `MONGODB_DB=coalminevr`, `AUTH_SECRET`, optional `AUTH_SESSION_HOURS` / `DEFAULT_ADMIN_EMAIL` / `DEFAULT_ADMIN_PASSWORD`, and `VITE_API_URL=/` (same-origin, no CORS). Live production URL: `https://coal-mine-training.vercel.app`.
+3. **Two-Project Split (Optional):** deploy `TrainerDashboard` as the Express API project (`MONGODB_URI`, `MONGODB_DB`, `AUTH_SECRET`, default-admin vars) and `TrainerDashboard/frontend` as a separate Vite project (`VITE_API_URL=https://<backend>.vercel.app`).
 4. **Unity:** defaults to `BackendSync.ProductionBackendUrl` (`https://coal-mine-training.vercel.app`); trainers can override it on-device at any time via **SERVER CONFIG** (`CMVR_BackendUrl`).
 
 A **Render** free web service is a drop-in alternative for the backend (`npm install` / `npm start`, root `TrainerDashboard`) if serverless cold starts are undesirable. Full instructions and troubleshooting live in [`TrainerDashboard/DEPLOYMENT.md`](TrainerDashboard/DEPLOYMENT.md).

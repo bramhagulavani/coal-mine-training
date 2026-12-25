@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "build": "node scripts/build-frontend.js"
+    "build": "node scripts/build-frontend.js",
+    "migrate-db": "node scripts/migrate-db.js"
   },
   "keywords": [],
   "author": "",

@@ -154,8 +154,30 @@ namespace CoalMineVR.ArInspection
             if (onClick != null) btn.onClick.AddListener(onClick);
 
             labelOut = MakeText("Label", rt, label, fontSize, Color.white, TextAlignmentOptions.Center, FontStyles.Bold, true);
+            labelOut.fontSizeMax = fontSize;
+            labelOut.fontSizeMin = Mathf.Max(18f, fontSize * 0.72f);
+            labelOut.lineSpacing = 2f;
             Stretch(labelOut.rectTransform, 14f);
             return btn;
+        }
+
+        public static float MeasureTextHeight(TextMeshProUGUI text, string value, float width)
+        {
+            if (text == null) return 0f;
+            bool auto = text.enableAutoSizing;
+            float min = text.fontSizeMin;
+            float max = text.fontSizeMax;
+            float size = auto ? Mathf.Max(max, text.fontSize) : text.fontSize;
+            if (auto) text.enableAutoSizing = false;
+            text.fontSize = size;
+            float height = text.GetPreferredValues(value ?? text.text ?? string.Empty, Mathf.Max(40f, width), 0f).y;
+            if (auto)
+            {
+                text.fontSizeMin = min;
+                text.fontSizeMax = max;
+                text.enableAutoSizing = true;
+            }
+            return height;
         }
 
         public static ScrollRect MakeVerticalScroll(string name, Transform parent, out RectTransform contentRT, float spacing = 16f, int pad = 16)

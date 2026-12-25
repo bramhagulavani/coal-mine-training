@@ -1268,7 +1268,7 @@ public class BlastingSimulationManager : MonoBehaviour
         cardOk = false;
         foreach (Button b in optBtn) b.gameObject.SetActive(false);
         if (cardTimerT != null) cardTimerT.text = "";
-        cardResult.text = "<color=#EF4444><b>TIME UP</b></color>\n" + cardQuiz.why +
+        cardResult.text = "<color=#EF4444><b><size=115%>TIME UP</size></b></color>\n" + cardQuiz.why +
                           "\n<color=#FBBF24><b>Correct answer:</b></color> " + cardQuiz.opts[cardQuiz.ok];
         contBtn.gameObject.SetActive(true);
         Sfx(cBad, 0.8f);
@@ -1290,7 +1290,7 @@ public class BlastingSimulationManager : MonoBehaviour
         Sfx(ok ? cOk : cBad, 0.8f);
         Buzz(ok ? Haptic.Confirm : Haptic.Warning);
         foreach (Button b in optBtn) b.gameObject.SetActive(false);
-        cardResult.text = (ok ? "<color=#10B981><b>CORRECT</b></color>\n" : "<color=#EF4444><b>INCORRECT</b></color>\n") + cardQuiz.why;
+        cardResult.text = (ok ? "<color=#10B981><b><size=115%>CORRECT</size></b></color>\n" : "<color=#EF4444><b><size=115%>INCORRECT</size></b></color>\n") + cardQuiz.why;
         contBtn.gameObject.SetActive(true);
 
         if (BackendSync.Instance != null)
@@ -1513,9 +1513,11 @@ public class BlastingSimulationManager : MonoBehaviour
         Strip(st.rectTransform, 22, 22, 14, 14);
 
         cardTag = Txt(panel.transform, "", 24, ColYellow, TextAlignmentOptions.MidlineLeft, FontStyles.Bold, true);
+        cardTag.fontSizeMin = 18f;
+        cardTag.fontSizeMax = 24f;
         Strip(cardTag.rectTransform, 36, 236, 40, 40);
-        cardTimerT = Txt(panel.transform, "", 26, ColText, TextAlignmentOptions.MidlineRight, FontStyles.Bold, false);
-        Strip(cardTimerT.rectTransform, 36, 36, 40, 40);
+        cardTimerT = Txt(panel.transform, "", 28, ColText, TextAlignmentOptions.MidlineRight, FontStyles.Bold, false);
+        Strip(cardTimerT.rectTransform, 36, 36, 38, 42);
         Image timerBg = NewImg("TimerTrack", panel.transform, new Color(1f, 1f, 1f, 0.09f));
         timerBg.sprite = sprRound; timerBg.type = Image.Type.Sliced;
         Strip(timerBg.rectTransform, 36, 36, 88, 8);
@@ -1524,22 +1526,36 @@ public class BlastingSimulationManager : MonoBehaviour
         cardTimerFill.type = Image.Type.Filled;
         cardTimerFill.fillMethod = Image.FillMethod.Horizontal;
         cardTimerFill.fillAmount = 1f;
-        cardText = Txt(panel.transform, "", 30, Color.white, TextAlignmentOptions.TopLeft, FontStyles.Normal, true);
-        Strip(cardText.rectTransform, 36, 36, 112, 204);
+        cardText = Txt(panel.transform, "", 32, Color.white, TextAlignmentOptions.TopLeft, FontStyles.Normal, true);
+        cardText.fontSizeMin = 25f;
+        cardText.fontSizeMax = 32f;
+        cardText.lineSpacing = 4f;
+        cardText.overflowMode = TextOverflowModes.Overflow;
+        Strip(cardText.rectTransform, 36, 36, 110, 208);
         for (int i = 0; i < 3; i++)
         {
             int slot = i;
-            optBtn[i] = Btn("Opt" + i, panel.transform, "", ColPanel2, 27, () => PickOption(slot));
+            optBtn[i] = Btn("Opt" + i, panel.transform, "", ColPanel2, 28, () => PickOption(slot));
             Strip((RectTransform)optBtn[i].transform, 36, 36, 330 + i * 140, 128);
             optTxt[i] = optBtn[i].GetComponentInChildren<TextMeshProUGUI>();
             optTxt[i].alignment = TextAlignmentOptions.MidlineLeft;
             optTxt[i].fontStyle = FontStyles.Normal;
+            optTxt[i].fontSize = 28f;
+            optTxt[i].fontSizeMin = 23f;
+            optTxt[i].fontSizeMax = 28f;
+            optTxt[i].lineSpacing = 4f;
             optTxt[i].textWrappingMode = TextWrappingModes.Normal;
-            Fill(optTxt[i].rectTransform, 22, 6, 22, 6);
+            optTxt[i].overflowMode = TextOverflowModes.Overflow;
+            Fill(optTxt[i].rectTransform, 24, 8, 24, 8);
         }
-        cardResult = Txt(panel.transform, "", 29, ColText, TextAlignmentOptions.TopLeft, FontStyles.Normal, true);
-        Strip(cardResult.rectTransform, 36, 36, 330, 300);
+        cardResult = Txt(panel.transform, "", 30, ColText, TextAlignmentOptions.TopLeft, FontStyles.Normal, true);
+        cardResult.fontSizeMin = 25f;
+        cardResult.fontSizeMax = 30f;
+        cardResult.lineSpacing = 6f;
+        cardResult.overflowMode = TextOverflowModes.Overflow;
+        Strip(cardResult.rectTransform, 36, 36, 322, 336);
         contBtn = Btn("Continue", panel.transform, "CONTINUE", ColGreenBtn, 30, CloseCard);
+        contBtn.GetComponentInChildren<TextMeshProUGUI>().fontSizeMin = 24f;
         BottomStrip((RectTransform)contBtn.transform, 240, 240, 30, TouchMin);
         cardRoot.SetActive(false);
     }

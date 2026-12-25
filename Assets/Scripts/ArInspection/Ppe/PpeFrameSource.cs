@@ -25,14 +25,15 @@ namespace CoalMineVR.ArInspection.Ppe
         private bool missing;
         private string errorMsg = string.Empty;
 
-        public bool IsReady => !missing && arCameraManager != null && arCameraManager.enabled;
+        // Readiness only needs the manager; an enabled manager can still be warming up for a few frames.
+        public bool IsReady => !missing && arCameraManager != null;
         public bool IsCameraMissing => missing;
         public bool IsMirrorDefault => false;
         public string ErrorMessage => errorMsg;
 
         public ArCpuImageSource()
         {
-            arCameraManager = UnityEngine.Object.FindAnyObjectByType<ARCameraManager>();
+            arCameraManager = UnityEngine.Object.FindAnyObjectByType<ARCameraManager>(FindObjectsInactive.Include);
             if (arCameraManager == null)
             {
                 missing = true;
@@ -44,7 +45,7 @@ namespace CoalMineVR.ArInspection.Ppe
         {
             width = 0;
             height = 0;
-            if (missing || arCameraManager == null || !arCameraManager.enabled)
+            if (missing || arCameraManager == null)
                 return false;
 
             XRCpuImage image;

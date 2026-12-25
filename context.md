@@ -85,8 +85,9 @@ is the only persistent store.
 
 The project is a training aid. It does not replace statutory mine-rescue training, site-specific
 risk assessments, supervised operations, or real gas-monitoring equipment. It is not a
-multiplayer system, does not perform live device telemetry streaming, and does not implement user
-accounts or role-based access control.
+multiplayer or multi-tenant system and does not perform live device telemetry streaming. The
+dashboard includes its own account and role layer (section 10.8), but there is no external SSO or
+identity provider, and Unity ingestion remains device-open.
 
 ---
 
@@ -123,18 +124,23 @@ accounts or role-based access control.
 │  /api/sessions                                               │
 │  /api/sessions/:id                                           │
 │  /api/sessions/:id/report.pdf                                │
+│  /api/training-sessions                                      │
+│  /api/auth/*  (login, signup, me, forgot/reset password)     │
+│  /api/admin/* (users, access tokens, password resets)        │
 │  legacy: POST /api/sessions, GET /api/dashboard/results      │
 └───────────────────────────┬──────────────────────────────────┘
                             │ Mongoose 9
                             ▼
 ┌──────────────────────────────────────────────────────────────┐
-│ MongoDB — sessions collection                                │
-│  unique sessionId, telemetry, competencies, events, outcome  │
+│ MongoDB — coalminevr database                                │
+│  sessions (drills, training parents, attempts)               │
+│  users, access_tokens, password_resets (dashboard auth)      │
 └───────────────────────────┬──────────────────────────────────┘
-                            │ REST
+                            │ REST + signed session token
                             ▼
 ┌──────────────────────────────────────────────────────────────┐
 │ React 19 + Vite dashboard                                    │
+│  Sign-in / Sign-up / Forgot password, Admin access console   │
 │  KPI cards, charts, filters, session table                   │
 │  SessionDetailModal, PDF download                            │
 └──────────────────────────────────────────────────────────────┘
@@ -158,22 +164,26 @@ accounts or role-based access control.
    4xx responses are dropped because replaying them cannot succeed.
 7. The Express API validates and normalises the payload, upserts the MongoDB document, and returns
    JSON. `sessionId` is unique, so retries are idempotent.
-8. The React dashboard calls `GET /api/sessions?limit=250`, derives KPIs and charts, and opens
-   `GET /api/sessions/:id` for the detail modal. The PDF button opens
-   `GET /api/sessions/:id/report.pdf`.
+8. The trainer signs in through the React auth screen. The dashboard stores the signed session
+   token, calls `GET /api/sessions?limit=250` with `Authorization: Bearer <token>`, derives KPIs and
+   charts, and opens `GET /api/sessions/:id` for the detail modal. The PDF button opens
+   `GET /api/sessions/:id/report.pdf` with the token attached (header or `?token=`).
+9. Admins can manage dashboard accounts from the header console: generate or revoke single-use
+   signup access tokens, review users, and issue one-time password reset codes.
 
 ### 2.3 Runtime trust boundaries
 
 | Boundary | What crosses it | Protection |
 | :--- | :--- | :--- |
-| Unity → API | Session ID, trainee ID, scores, events, device metadata | HTTPS in production; no credentials |
-| Browser → API | Read-only queries and PDF downloads | CORS enabled; no auth |
-| API → MongoDB | Mongoose queries and writes | `MONGODB_URI` stays server-side |
+| Unity → API | Session ID, trainee ID, scores, events, device metadata | HTTPS in production; ingestion routes are device-open (add a device key for public deployments) |
+| Browser → API | Sign-in credentials, admin actions, session queries, PDF downloads | Signed HMAC session token (`Bearer` or `?token=`); `admin` role required for `/api/admin/*` |
+| Auth collections | User accounts, hashed access/reset tokens, reset requests | Passwords hashed with `scrypt`; access/reset tokens stored as SHA-256 hashes |
+| API → MongoDB | Mongoose queries and writes | `MONGODB_URI` stays server-side; database pinned to `MONGODB_DB` |
 | Browser build → API | `VITE_API_URL` baked into the bundle | Public by design |
 | Device storage | Offline queue, audit log, local backups | App-private `persistentDataPath` |
 
-There is no authentication or authorisation layer. Section 17 explains the operational
-implications.
+The dashboard has account authentication and admin/user roles; Unity telemetry remains open so
+existing APK builds keep working. Section 17 explains the operational implications.
 
 ### 2.4 Deployment topologies
 
@@ -214,10 +224,11 @@ The package list is declared in `Packages/manifest.json`. The editor version is 
 | Mongoose | `^9.11.4` | MongoDB modelling |
 | `cors` | `^2.8.6` | Cross-origin access for the dashboard |
 | `dotenv` | `^18.0.9` | `.env` loading |
+| Node `crypto` | built-in | Password hashing (`scrypt`), HMAC session tokens, SHA-256 token hashes |
 | `pdfkit` | `0.17.2` | Server-rendered PDF reports |
 
 The backend is CommonJS (`"type": "commonjs"`), starts with `node server.js`, and exports the
-Express app for serverless hosts.
+Express app for serverless hosts. Authentication adds no npm dependencies.
 
 ### 3.3 Dashboard
 
@@ -272,9 +283,11 @@ Coal_Mine_ARVR/
 │   ├── README.md                 # Backend and dashboard guide
 │   ├── DEPLOYMENT.md             # Atlas + Vercel + Render walkthrough
 │   ├── .env.example              # Backend environment template
-│   ├── server.js                 # Express API and Mongoose model
+│   ├── server.js                 # Express API, Mongoose models, auth, session routes
 │   ├── lib/pdfReport.js          # PDFKit report builder
-│   ├── scripts/build-frontend.js # Bundles the SPA into public/
+│   ├── scripts/
+│   │   ├── build-frontend.js     # Bundles the SPA into public/
+│   │   └── migrate-db.js         # Consolidates legacy test/sessions_test data into coalminevr
 │   ├── package.json
 │   └── frontend/                 # React + Vite single-page app
 │       ├── README.md
@@ -284,9 +297,13 @@ Coal_Mine_ARVR/
 │       ├── package.json
 │       └── src/
 │           ├── main.jsx
-│           ├── App.jsx
+│           ├── App.jsx           # Auth gate + dashboard UI, fetching, filters, charts, table
+│           ├── auth.js           # API base URL, token storage, Authorization helpers
 │           ├── index.css
-│           └── components/SessionDetailModal.jsx
+│           └── components/
+│               ├── SessionDetailModal.jsx
+│               ├── AuthScreen.jsx        # Sign-in / sign-up / forgot-password window
+│               └── AdminAccessModal.jsx  # Admin tokens, users, password-reset console
 │
 ├── .gitignore
 ├── .gitattributes                # Git LFS rules for binary assets
@@ -993,8 +1010,11 @@ writer to MongoDB and the only component that knows the database connection stri
   called. `connectDb()` is invoked by middleware on the first data request.
 - **Graceful shutdown:** `SIGINT` closes the Mongoose connection and exits.
 
-`connectDb()` caches the connection promise in a module-level variable. On failure it clears the
-promise so the next request retries. This avoids reconnecting on every warm invocation.
+`connectDb()` caches the connection promise in a module-level variable and calls
+`mongoose.connect(MONGODB_URI, { dbName: MONGODB_DB })` with `MONGODB_DB` defaulting to
+`coalminevr`. Pinning the database this way prevents a path-less Atlas URI from silently writing
+to the driver's default `test` database. On failure it clears the promise so the next request
+retries. This avoids reconnecting on every warm invocation.
 
 ### 10.2 Middleware order
 
@@ -1014,14 +1034,26 @@ even when MongoDB is down.
 
 ### 10.3 MongoDB model
 
+All application data lives in the single `coalminevr` database (`MONGODB_DB`). Four collections are
+used:
+
+| Collection | Model | Purpose |
+| :--- | :--- | :--- |
+| `sessions` | `Session` | Drill sessions, training-session parents, and their attempts |
+| `users` | `User` | Dashboard accounts (name, unique lowercase email, password hash, role `admin`/`user`, `tokenVersion`, last login) |
+| `access_tokens` | `AccessToken` | Single-use signup tokens stored hashed (`tokenHash`), role, label, expiry, used/revoked metadata |
+| `password_resets` | `PasswordReset` | Forgot-password requests with status `pending`/`code_issued`/`completed`, hashed reset code, 30-minute expiry |
+
 The `sessions` collection is defined by `sessionSchema` with `{ versionKey: false, timestamps:
-true }`.
+true }`. It is the canonical replacement for the legacy `sessions_test` collection.
 
 | Field | Type | Rules / default |
 | :--- | :--- | :--- |
 | `sessionId` | String | Required, unique (sparse index) |
 | `traineeId` | String | Required, indexed with timestamp |
-| `mode` | String | Required, enum `AR` / `VR`, uppercased |
+| `mode` | String | Required, enum `AR` / `VR` / `AR / VR`, uppercased |
+| `trainingSession` | Boolean | `true` for a training-session parent row |
+| `trainingSessionId` | String | Attempt → parent training-session link |
 | `scenario` | String | Default `UNKNOWN` |
 | `scenarioTitle` | String | Default empty |
 | `status` | String | Enum `in_progress`, `completed`, `abandoned` |
@@ -1048,11 +1080,23 @@ Indexes:
 
 - `sessionId` unique and sparse.
 - `timestamp: -1`.
+- `{ trainingSessionId: 1, startedAt: 1 }`.
 - `{ traineeId: 1, timestamp: -1 }`.
 - `{ scenario: 1, timestamp: -1 }`.
 - `{ status: 1, timestamp: -1 }`.
+- `users.email` unique, `access_tokens.tokenHash` unique, `password_resets.userId` indexed.
 
 Subdocuments use `{ _id: false }`, so competency and event arrays stay compact.
+
+`scripts/migrate-db.js` (`npm run migrate-db`) is the supported upgrade path from older
+deployments. It is idempotent and non-destructive: it copies `users`, `access_tokens`, and
+`password_resets` from the legacy `test` database into `coalminevr` (skipping duplicates by `_id`
+or natural key), merges documents from `test.sessions`, `test.sessions_test`, and
+`coalminevr.sessions_test` into `coalminevr.sessions` keyed by `sessionId` (backfilling only
+missing fields on existing documents), ensures the indexes above, and leaves every source
+collection untouched as a backup. The production cluster was consolidated with this script:
+17 pre-existing `sessions` records were kept and 106 documents from `sessions_test` were added,
+for 123 session documents total, with the auth account copied from `test.users`.
 
 ### 10.4 Normalisation helpers
 
@@ -1084,11 +1128,28 @@ Subdocuments use `{ _id: false }`, so competency and event arrays stay compact.
 | `POST` | `/api/sessions/:sessionId/events` | Append a deduplicated batch | `200` |
 | `POST` | `/api/sessions/:sessionId/complete` | Upsert the final result | `200` |
 | `POST` | `/api/sessions/:sessionId/abandon` | Mark abandoned, keep partial data | `200` |
-| `GET` | `/api/sessions` | Paginated/filterable list without heavy arrays | `200` |
-| `GET` | `/api/sessions/:sessionId` | Full document by session ID or `_id` | `200` |
-| `GET` | `/api/sessions/:sessionId/report.pdf` | PDF download | `200` |
-| `POST` | `/api/sessions` | Legacy score-only ingestion | `201` |
-| `GET` | `/api/dashboard/results` | Legacy flat newest-first list (max 1000) | `200` |
+| `GET` | `/api/sessions` | Paginated/filterable list without heavy arrays (auth required) | `200` |
+| `GET` | `/api/sessions/:sessionId` | Full document by session ID or `_id` (auth required) | `200` |
+| `GET` | `/api/sessions/:sessionId/report.pdf` | PDF download (auth required) | `200` |
+| `POST` | `/api/training-sessions` | Idempotent training-session parent start/complete (`CMVR-TRAINING-...`, device-open) | `200` |
+| `POST` | `/api/sessions` | Legacy score-only ingestion (device-open) | `201` |
+| `GET` | `/api/dashboard/results` | Legacy flat newest-first list, max 1000 (auth required) | `200` |
+| `POST` | `/api/auth/signup` | Create account with admin-issued single-use access token | `201` |
+| `POST` | `/api/auth/login` | Sign in with email/password and receive a signed session token | `200` |
+| `GET` | `/api/auth/me` | Current authenticated user (auth required) | `200` |
+| `POST` | `/api/auth/forgot-password` | Submit a password-reset request for admins | `200` |
+| `POST` | `/api/auth/reset-password` | Set new password with admin-issued reset code | `200` |
+| `GET` | `/api/admin/users` | List dashboard users (admin only) | `200` |
+| `GET` / `POST` | `/api/admin/tokens` | List / generate single-use access tokens (admin only) | `200` / `201` |
+| `DELETE` | `/api/admin/tokens/:tokenId` | Revoke an access token (admin only) | `200` |
+| `GET` | `/api/admin/password-resets` | List reset requests (admin only) | `200` |
+| `POST` | `/api/admin/password-resets/:requestId/code` | Issue one-time reset code, valid 30 minutes (admin only) | `200` |
+
+Read routes (`GET /api/sessions`, session detail, PDF report, and `/api/dashboard/results`)
+require a signed dashboard session token supplied as `Authorization: Bearer <token>` or, for the
+PDF link, `?token=<token>`. Unity ingestion routes (`POST /api/training-sessions`,
+`POST /api/sessions/start`, `events`, `complete`, `abandon`, legacy `POST /api/sessions`) remain
+open so existing APK builds keep working.
 
 **Start**
 
@@ -1127,6 +1188,10 @@ Subdocuments use `{ _id: false }`, so competency and event arrays stay compact.
 
 **List**
 
+- Requires a valid dashboard session token.
+- Excludes training attempts (`trainingSessionId` missing) at the top level, then
+  `attachTrainingAttempts()` nests attempt summaries under each training-session parent and
+  computes aggregate score/mode/duration for it.
 - Query parameters: `page`, `limit` (max 200), `traineeId`, `mode`, `scenario`, `status`, `from`,
   `to`, `search`.
 - `traineeId` is an escaped case-insensitive regex; `search` matches `sessionId`, `traineeId`,
@@ -1172,6 +1237,8 @@ Subdocuments use `{ _id: false }`, so competency and event arrays stay compact.
 - PDF responses are buffered before sending.
 - If the initial connection fails on Vercel, the process stays alive so `/health` can report
   `disconnected` and data routes return a clear `503` instead of an opaque function crash.
+- The connection always passes `{ dbName: process.env.MONGODB_DB || 'coalminevr' }`; include
+  `/coalminevr` in the URI as well for clarity.
 
 ### 10.7 PDF report
 
@@ -1193,6 +1260,51 @@ The report contains:
 8. Page-number footers and a DGMS disclaimer.
 
 Text is kept ASCII-safe so PDFKit's standard Helvetica/Courier fonts render consistently.
+
+### 10.8 Dashboard authentication and accounts
+
+Authentication is implemented in `server.js` with Node's built-in `crypto` module (no new npm
+packages).
+
+- **Password storage:** `hashPassword()` generates a 16-byte random salt and derives a 64-byte key
+  with `crypto.scryptSync`; the stored value is `salt:hash`. `verifyPassword()` uses
+  `crypto.timingSafeEqual`. Passwords must be 8–200 characters.
+- **Dashboard session tokens:** `signSessionToken()` creates
+  `base64url(JSON payload).base64url(HMAC-SHA256(payload, AUTH_SECRET))`. The payload holds `sub`
+  (user id), `role`, `tv` (`user.tokenVersion`), and `exp` (`Date.now() + AUTH_SESSION_HOURS`,
+  default 168 hours). `requireAuth` verifies the HMAC and expiry, reloads the user, and rejects
+  the token if `tokenVersion` no longer matches.
+- **Token transport:** `extractAuthToken()` accepts `Authorization: Bearer <token>` or a
+  `?token=<token>` query parameter (used by the PDF download link).
+- **Roles:** `admin` and `user`. `requireAuth` guards all dashboard read routes; `requireAdmin`
+  additionally guards `/api/admin/*`. Trainer (`user`) accounts can view sessions and download
+  reports but cannot manage tokens or other accounts.
+- **Default admin:** `ensureDefaultAdmin()` runs after every successful database connection. If
+  `DEFAULT_ADMIN_EMAIL` (default `coalvradmin@gmail.com`) does not exist it creates the account
+  with `DEFAULT_ADMIN_PASSWORD` (default `admin#VR321`, quote values containing `#` in `.env`);
+  if the account exists but is not an admin, its role is promoted.
+- **Access tokens (signup):** admins generate a single-use token with `POST /api/admin/tokens`
+  (`role` defaults to `user`, `expiresInHours` defaults to 24 and is clamped to 1–720). The raw
+  token (`CMVR-XXXXXX-XXXXXX-XXXXXX-XXXXXX`, 12 random bytes in hex) is returned once; only its
+  SHA-256 hash is stored. Signup atomically claims the unused, unrevoked, unexpired token before
+  creating the account and releases it if account creation fails.
+- **Password resets:** `POST /api/auth/forgot-password` opens a `pending` request without
+  revealing whether the email exists. An admin issues a code from
+  `POST /api/admin/password-resets/:requestId/code`; the raw code (`RX-XXXXXXXX`, 8 hex chars) is
+  shown once, stored as SHA-256, and expires after 30 minutes. Completing the reset changes the
+  password, increments `tokenVersion` (invalidating existing dashboard sessions), and marks the
+  request `completed`.
+- **Frontend handling:** `src/auth.js` stores the token and user under `cmvr_auth_token` and
+  `cmvr_auth_user` in `localStorage`, applies the `Authorization` header to Axios, and clears the
+  session on logout or any `401` response.
+
+### 10.9 Validation and limits
+
+- `POST /api/sessions/start` rejects `CMVR-TRAINING-` IDs; those belong to
+  `POST /api/training-sessions`, which is idempotent and only allows `CMVR-TRAINING-` IDs.
+- `mode` accepts `AR`, `VR`, or the aggregate `AR / VR` used for a training-session parent with
+  mixed-mode attempts.
+- Validation and server errors use the shape documented in section 11.5.
 
 ---
 
@@ -1336,17 +1448,22 @@ frontend/
 ├── vite.config.js           # React + Tailwind plugins, dev proxy
 └── src/
     ├── main.jsx             # React root, imports index.css
-    ├── App.jsx              # Dashboard UI, fetching, filters, charts, table
+    ├── App.jsx              # Auth gate + dashboard UI, fetching, filters, charts, table
+    ├── auth.js              # API base URL, token storage, Authorization helpers
     ├── index.css            # Tailwind v4 imports, theme tokens, utilities
     └── components/
-        └── SessionDetailModal.jsx
+        ├── SessionDetailModal.jsx
+        ├── AuthScreen.jsx         # Sign-in / sign-up / forgot-password window
+        └── AdminAccessModal.jsx   # Access tokens, users, password resets
 ```
 
 ### 12.2 API base resolution
 
+The resolution lives in `src/auth.js` (exported as `API_BASE_URL`):
+
 ```js
 const RAW_API_URL = import.meta.env.VITE_API_URL;
-const API_BASE_URL = (
+export const API_BASE_URL = (
   RAW_API_URL === undefined || RAW_API_URL === null
     ? 'http://localhost:3000'
     : RAW_API_URL
@@ -1360,13 +1477,21 @@ const API_BASE_URL = (
 
 ### 12.3 Fetch flow
 
-1. On mount, `fetchSessions()` calls `GET /api/sessions?limit=250` with a 5-second timeout.
-2. If that fails, it tries the legacy `GET /api/dashboard/results`.
-3. If the API answers with zero rows, the dashboard shows an empty state. It does **not** invent
-   rows, so a trainer can trust every displayed record.
-4. If the API is unreachable, it loads six realistic `DEMO_SESSIONS` and an offline banner. A
-   non-blocking error banner names the API URL.
-5. `LIVE SYNC` polls every 5 seconds when enabled; manual refresh is always available.
+1. On boot, `App.jsx` reads `cmvr_auth_token` and `cmvr_auth_user` from `localStorage`. If either
+   is missing, it renders `AuthScreen` instead of the dashboard. If a token exists, it verifies it
+   with `GET /api/auth/me`; a `401` clears the stored session and returns to sign-in.
+2. `AuthScreen` supports three modes — sign in, sign up with an admin access token, and forgot
+   password (request a reset + enter the admin-issued code and new password).
+3. Once authenticated, `fetchSessions()` calls `GET /api/sessions?limit=250` with the bearer
+   token and a 5-second timeout.
+4. If that fails with a non-401 error, it tries the legacy `GET /api/dashboard/results`.
+5. A `401` on any data request calls `onLogout()` and returns to sign-in. If the API answers with
+   zero rows, the dashboard shows an explicit empty state — it does **not** invent rows, so a
+   trainer can trust every displayed record.
+6. If the API is unreachable (network/5xx), it loads six realistic `DEMO_SESSIONS` and an offline
+   banner. A non-blocking error banner names the API URL.
+7. `LIVE SYNC` polls every 5 seconds when enabled; manual refresh is always available.
+8. The PDF link appends `?token=<token>` because a plain `href` cannot send the Axios header.
 
 ### 12.4 Derived data
 
@@ -1388,18 +1513,24 @@ KPI values:
 
 ### 12.5 UI sections
 
-1. **Header** — CoalMineVR branding, API/offline badge, `LIVE SYNC` toggle, refresh button, and a
-   warning banner with the failing URL.
-2. **KPI cards** — total sessions, average score, pass rate, and hardware split.
-3. **Charts** —
+1. **Auth gate** — before the dashboard mounts, the dark themed `AuthScreen` collects sign-in
+   credentials, or switches to sign-up (name, email, password, admin access token) or forgot
+   password (request reset, then code + new password).
+2. **Header** — CoalMineVR branding, API/offline badge, `LIVE SYNC` toggle, refresh button,
+   signed-in user chip with logout, and (for admins) the **ACCESS TOKENS** button that opens
+   `AdminAccessModal` (user list, access-token generation/revocation, password-reset requests,
+   one-time reset-code issuance).
+3. **Warning banner** — shown when polling fails, naming the failing API URL.
+4. **KPI cards** — total sessions, average score, pass rate, and hardware split.
+5. **Charts** —
    - a score timeline (oldest to newest) coloured by pass/fail with a marked 75–80% pass band;
    - an AR vs VR donut.
-4. **Session table** —
+6. **Session table** —
    - search by session ID, trainee, device, or scenario;
    - filters for mode, scenario, and status (`All`, `Passed`, `Failed`, `Live`);
    - columns for session ID/device, trainee, scenario, mode, score with a percentage bar, status
      with the pass mark, duration, timestamp, and report actions.
-5. **Session detail modal** —
+7. **Session detail modal** —
    - loads `GET /api/sessions/:id`;
    - shows metadata, result summary, competency table, event timeline, and a PDF button;
    - falls back to summary data if the detail call fails;
@@ -1409,7 +1540,9 @@ KPI values:
 
 - `src/index.css` imports Tailwind v4, defines the dark industrial palette, scrollbars, hazard
   stripes, glow utilities, and base tokens.
-- Components use Tailwind utility classes inline; there is no separate component stylesheet.
+- Components (`App.jsx`, `SessionDetailModal.jsx`, `AuthScreen.jsx`, `AdminAccessModal.jsx`) use
+  Tailwind utility classes inline; there is no separate component stylesheet. Auth screens reuse
+  the same dark industrial theme, `#FFD966` accents, and monospace telemetry styling.
 - Palette: near-black `#090b10`, panel `#121622`, borders `#232b3d`, amber `#FFD966`, cyan
   `#38BDF8`, green `#4ADE80`, red `#F87171`.
 - Fonts: Chakra Petch (display), Inter (body), JetBrains Mono (telemetry).
@@ -1446,9 +1579,15 @@ does not need CORS changes.
 | Variable | Default | Meaning |
 | :--- | :--- | :--- |
 | `PORT` | `3000` | HTTP port (Vercel sets it automatically) |
-| `MONGODB_URI` | `mongodb://127.0.0.1:27017/coalminevr` | MongoDB connection string |
+| `MONGODB_URI` | `mongodb://127.0.0.1:27017/coalminevr` | MongoDB connection string; include `/coalminevr` in the path |
+| `MONGODB_DB` | `coalminevr` | Canonical database name, also passed as Mongoose `dbName` |
+| `AUTH_SECRET` | dev fallback | HMAC secret for signing dashboard session tokens; set a long random value in production |
+| `AUTH_SESSION_HOURS` | `168` | Dashboard session lifetime in hours (7 days) |
+| `DEFAULT_ADMIN_EMAIL` | `coalvradmin@gmail.com` | Admin account seeded on database connection |
+| `DEFAULT_ADMIN_PASSWORD` | `admin#VR321` | Default admin password; quote values containing `#` in `.env` |
 
-The UI never receives `MONGODB_URI`. Unity stores only the API base URL.
+The UI never receives `MONGODB_URI`, `AUTH_SECRET`, or the default admin password. Unity stores
+only the API base URL; dashboard browsers hold only their signed session token in `localStorage`.
 
 ### 13.3 Frontend environment
 
@@ -1492,6 +1631,15 @@ Edit `.env`:
 ```env
 PORT=3000
 MONGODB_URI=mongodb://127.0.0.1:27017/coalminevr
+MONGODB_DB=coalminevr
+AUTH_SECRET=replace-with-a-long-random-secret
+```
+
+If you have data from an older deployment (auth rows in `test` or sessions in `sessions_test`),
+run the idempotent migration once before starting the API:
+
+```bash
+npm run migrate-db
 ```
 
 Verify:
@@ -1501,7 +1649,8 @@ curl http://localhost:3000/health
 ```
 
 Expected: `status: "ok"`, `database: "connected"` (or `disconnected` when MongoDB is down; data
-routes then return `503`).
+routes then return `503`). On first successful connection the default admin
+(`coalvradmin@gmail.com` / `admin#VR321`) is created if it does not exist.
 
 ### 14.3 Dashboard
 
@@ -1511,7 +1660,8 @@ npm install
 npm run dev                   # http://localhost:5173
 ```
 
-Open `http://localhost:5173`. The dev server proxies `/api` and `/health` to port 3000.
+Open `http://localhost:5173`. The dev server proxies `/api` and `/health` to port 3000. Sign in
+with the default admin (or a trainer account created with an admin-issued access token).
 
 ### 14.4 Unity
 
@@ -1536,6 +1686,8 @@ npm start                     # dashboard + API at http://localhost:3000
 
 ### 14.6 Smoke test with curl
 
+Ingestion routes stay open. Dashboard read routes need a bearer token obtained from sign-in:
+
 ```bash
 curl -X POST http://localhost:3000/api/sessions/start \
   -H "Content-Type: application/json" \
@@ -1549,8 +1701,15 @@ curl -X POST http://localhost:3000/api/sessions/CMVR-S01-20261211-143205-A7F3/co
   -H "Content-Type: application/json" \
   -d '{"score":3,"totalAnswered":4,"passMark":0.75,"passed":true,"durationSeconds":412,"outcomeSummary":"Evacuated successfully."}'
 
+# Sign in and capture the signed session token (requires jq or copy token manually)
+TOKEN=$(curl -s -X POST http://localhost:3000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"coalvradmin@gmail.com","password":"admin#VR321"}' | jq -r .token)
+
+curl -H "Authorization: Bearer $TOKEN" http://localhost:3000/api/sessions
+
 curl -o report.pdf \
-  http://localhost:3000/api/sessions/CMVR-S01-20261211-143205-A7F3/report.pdf
+  "http://localhost:3000/api/sessions/CMVR-S01-20261211-143205-A7F3/report.pdf?token=$TOKEN"
 ```
 
 ### 14.7 Common local issues
@@ -1558,6 +1717,9 @@ curl -o report.pdf \
 | Symptom | Cause | Fix |
 | :--- | :--- | :--- |
 | Dashboard shows demo data | Backend not running or wrong API URL | Start `TrainerDashboard`, check `/health` |
+| Dashboard shows 0 sessions though Atlas has records | URI without database name wrote to `test`, or data is only in legacy `sessions_test` | Keep `/coalminevr` in `MONGODB_URI`, set `MONGODB_DB=coalminevr`, run `npm run migrate-db` |
+| `401 Authentication required` | Not signed in or token expired | Sign in again; clear stale `cmvr_auth_token` / `cmvr_auth_user` if needed |
+| Default admin login is rejected after migrating | Admin user still only exists in the old `test` database | Run `npm run migrate-db` with the same `MONGODB_URI`, then sign in |
 | Data routes return 503 | MongoDB not running or wrong URI | Start MongoDB or fix `MONGODB_URI` |
 | AR camera is a solid colour | AR Background Renderer Feature missing | Add it to the URP mobile renderer |
 | Unity cannot reach a LAN backend | Android blocks cleartext HTTP | Use HTTPS or an Android network-security config |
@@ -1599,7 +1761,9 @@ The recommended free setup is MongoDB Atlas M0 plus Vercel.
 1. **Backend project**
    - Root Directory: `TrainerDashboard`
    - Framework: Express (auto-detected)
-   - Environment: `MONGODB_URI`
+   - Environment: `MONGODB_URI` (including `/coalminevr`), `MONGODB_DB=coalminevr`,
+     `AUTH_SECRET`, and optionally `AUTH_SESSION_HOURS`, `DEFAULT_ADMIN_EMAIL`,
+     `DEFAULT_ADMIN_PASSWORD`
    - Do not set `PORT`.
 2. **Dashboard project**
    - Root Directory: `TrainerDashboard/frontend`
@@ -1613,15 +1777,19 @@ The recommended free setup is MongoDB Atlas M0 plus Vercel.
 
 1. Root Directory: `TrainerDashboard`.
 2. Build Command: `npm run build` (bundles the SPA into `public/`).
-3. Environment: `MONGODB_URI` and `VITE_API_URL=/`.
-4. One URL serves the dashboard at `/` and the API at `/api/*`.
+3. Environment: `MONGODB_URI` (with `/coalminevr`), `MONGODB_DB=coalminevr`, `AUTH_SECRET`,
+   default-admin variables if overriding, and `VITE_API_URL=/`.
+4. One URL serves the dashboard at `/` and the API at `/api/*`. If the deployment is replacing an
+   older backend whose data lives in `test`/`sessions_test`, run `npm run migrate-db` locally
+   against the same `MONGODB_URI` before or after redeploying.
 
 ### 16.4 Render alternative
 
 - Root Directory: `TrainerDashboard`
 - Build Command: `npm install`
 - Start Command: `npm start`
-- Environment: `MONGODB_URI`
+- Environment: `MONGODB_URI` (with `/coalminevr`), `MONGODB_DB=coalminevr`, `AUTH_SECRET`,
+  optional `AUTH_SESSION_HOURS`, `DEFAULT_ADMIN_EMAIL`, `DEFAULT_ADMIN_PASSWORD`
 
 `server.js` listens normally when run directly, so no adapter is required. Free instances sleep
 when idle, so the first request after inactivity is slow.
@@ -1630,9 +1798,12 @@ when idle, so the first request after inactivity is slow.
 
 - [ ] Atlas M0 cluster and dedicated user created.
 - [ ] Network access configured for Vercel.
-- [ ] Backend deployed with `MONGODB_URI`.
+- [ ] Backend deployed with `MONGODB_URI`, `MONGODB_DB=coalminevr`, and a strong `AUTH_SECRET`.
 - [ ] `https://<backend>/health` reports `database: "connected"`.
+- [ ] If migrating an older deployment, `npm run migrate-db` has been run and existing sessions are
+      visible after sign-in.
 - [ ] Dashboard deployed with the correct `VITE_API_URL`.
+- [ ] Default admin password changed (or `DEFAULT_ADMIN_PASSWORD` overridden) before sharing access.
 - [ ] A real drill appears in the dashboard.
 - [ ] The PDF downloads with a non-zero size.
 - [ ] Unity **SERVER CONFIG** points at the deployed API.
@@ -1645,16 +1816,24 @@ Full steps and troubleshooting are in [`TrainerDashboard/DEPLOYMENT.md`](Trainer
 
 ### 17.1 Security
 
-- **No authentication or authorisation.** Anyone who can reach the API can read sessions and
-  download reports. Add an API key, reverse-proxy auth, or an identity provider before exposing the
-  backend outside a trusted training network.
+- **Dashboard authentication is enabled.** Read routes require a signed HMAC session token and
+  admin routes require the `admin` role. Passwords use `scrypt` with a per-user salt; access and
+  reset tokens are stored only as SHA-256 hashes. Set a strong, unique `AUTH_SECRET`, change the
+  default admin password, and use HTTPS so tokens are not exposed in transit.
+- **Unity ingestion routes are still open.** `POST /api/training-sessions`, `/api/sessions/start`,
+  `events`, `complete`, `abandon`, and legacy `POST /api/sessions` accept unauthenticated requests
+  from existing APK builds. Restrict CORS and add a device API key before exposing the backend to
+  an untrusted network.
 - **CORS is open** (`cors()` with defaults). Restrict the allowed origin in production.
-- **Secrets stay server-side.** `MONGODB_URI` is never sent to Unity or the browser. Never commit
-  `.env`.
+- **Secrets stay server-side.** `MONGODB_URI`, `AUTH_SECRET`, and `DEFAULT_ADMIN_PASSWORD` are never
+  sent to Unity or the browser. Never commit `.env`.
 - **Use a least-privilege database user** scoped to the `coalminevr` database.
 - **HTTPS everywhere.** Android 9+ blocks cleartext HTTP by default; use HTTPS for deployed
   backends and a network-security config only for controlled LAN testing.
-- **Rotate credentials** if a `.env` or keystore is ever exposed.
+- **Rotate credentials** if a `.env`, `AUTH_SECRET`, or keystore is ever exposed. Rotating
+  `AUTH_SECRET` invalidates all existing dashboard sessions.
+- **Password reset codes** expire after 30 minutes and are returned only once; resetting a
+  password increments `tokenVersion`, revoking existing dashboard sessions for that user.
 
 ### 17.2 Operations
 
@@ -1670,7 +1849,8 @@ Full steps and troubleshooting are in [`TrainerDashboard/DEPLOYMENT.md`](Trainer
 
 ### 17.3 Known limitations
 
-- No user accounts, roles, or audit of who viewed a report.
+- No external identity provider/SSO and no audit trail of who viewed a report; admins can issue
+  and revoke access tokens, but there is no self-service account deletion.
 - No real-time streaming; the dashboard polls.
 - No stereoscopic VR camera mode.
 - No binary asset pipeline for the mine environment; everything is procedural.
@@ -1690,6 +1870,7 @@ cd TrainerDashboard
 node --check server.js
 node --check lib/pdfReport.js
 node --check scripts/build-frontend.js
+node --check scripts/migrate-db.js
 
 # Dashboard build and lint
 cd frontend
@@ -1698,18 +1879,20 @@ npm run lint
 ```
 
 The build currently emits a chunk-size warning because Recharts is bundled into the single entry
-chunk. Oxlint reports two non-blocking React warnings in `App.jsx`: an impure `Date` call during
-render and a synchronous `setState` inside an effect. Neither prevents the build.
+chunk. Oxlint reports a few non-blocking React warnings in `App.jsx` and `AdminAccessModal.jsx`
+(impure render `Date` call / synchronous `setState` in effects). None prevents the build.
 
 ### 18.2 API acceptance test
 
 1. Start MongoDB and the backend.
 2. Call `GET /health` and confirm `database: "connected"`.
-3. Run the curl sequence in section 14.6.
-4. Call `GET /api/sessions` and confirm the session appears.
-5. Call `GET /api/sessions/<id>` and confirm competencies/events.
-6. Download the PDF and confirm it opens.
-7. Stop MongoDB and confirm data routes return `503` while `/health` still responds.
+3. Call `POST /api/auth/login` with the default admin (or a valid account) and capture the token.
+4. Run the curl sequence in section 14.6.
+5. Call `GET /api/sessions` with `Authorization: Bearer <token>` and confirm the session appears.
+   Without a token confirm it returns `401`.
+6. Call `GET /api/sessions/<id>` and confirm competencies/events.
+7. Download the PDF (with header or `?token=`) and confirm it opens.
+8. Stop MongoDB and confirm data routes return `503` while `/health` still responds.
 
 ### 18.3 Unity play-mode checklist
 
@@ -1778,7 +1961,7 @@ site-specific risk assessments, or supervised operations.
 | Medium | Stereoscopic mobile VR | Add a split-screen camera option for phone-holder headsets |
 | Medium | Additional scenarios | Scenario 03 (water inrush) and Scenario 04 (conveyor friction fire) |
 | Low | Docker packaging | Bundle MongoDB, API, and frontend with Compose |
-| Low | Dashboard administration | Delete/reset and CSV export endpoints, plus authentication |
+| Low | Dashboard administration | Delete/reset and CSV export endpoints; user account management exists |
 | Low | Real-time updates | Replace 5-second polling with server-sent events or WebSockets |
 
 ---
@@ -1801,12 +1984,16 @@ site-specific risk assessments, or supervised operations.
 | AR marker | A printed image used to anchor the mine at room scale |
 | JSONL | JSON Lines; one JSON object per line |
 | Upsert | Insert if absent, otherwise update |
+| Access token | Single-use admin-issued code (`CMVR-...`) required to sign up |
+| Dashboard session token | Signed expiring token sent as `Authorization: Bearer` after sign-in |
+| `MONGODB_DB` | Canonical database selector, fixed to `coalminevr` by default |
 
 ---
 
 ## Related documentation
 
 - [Root README](README.md) — setup, run commands, and project overview.
+- [Updated context](Updated_context.md) — feature snapshot, recent changelog, and roadmap.
 - [Documentation index](docs/Guide.md) — reading order and audience.
 - [Scenario 01](docs/scenario1.md) — roof fall, toxic gas, and smoke-maze drill.
 - [Scenario 02](docs/scenario2.md) — controlled blasting and misfire drill.

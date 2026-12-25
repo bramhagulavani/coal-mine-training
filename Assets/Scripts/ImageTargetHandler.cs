@@ -284,24 +284,25 @@ public class ImageTargetHandler : MonoBehaviour
         NewImage("Panel", root.transform, C, Vector2.zero, new Vector2(panelW, panelH), new Color(0.05f, 0.08f, 0.12f, 0.96f), true);
         NewImage("Accent", root.transform, C, new Vector2(0f, panelH * 0.5f - 5f), new Vector2(panelW, 10f), new Color(0.98f, 0.8f, 0.08f, 1f));
 
-        TextMeshProUGUI info = NewText(root.transform, "", 36, Color.white, TextAlignmentOptions.Center, C, new Vector2(0f, 0f), new Vector2(656f, 250f));
+        TextMeshProUGUI info = NewText(root.transform, "", 38, Color.white, TextAlignmentOptions.TopLeft, C, new Vector2(0f, 0f), new Vector2(656f, 280f));
         info.gameObject.name = "InfoText";
         RectTransform infoRT = info.rectTransform;
         infoRT.anchorMin = new Vector2(0.5f, 1f);
         infoRT.anchorMax = new Vector2(0.5f, 1f);
         infoRT.pivot = new Vector2(0.5f, 1f);
-        infoRT.anchoredPosition = new Vector2(0f, -28f);
-        infoRT.sizeDelta = new Vector2(660f, 252f);
+        infoRT.anchoredPosition = new Vector2(0f, -26f);
+        infoRT.sizeDelta = new Vector2(660f, 280f);
         info.enableAutoSizing = true;
-        info.fontSizeMin = 20f;
-        info.fontSizeMax = 36f;
+        info.fontSizeMin = 24f;
+        info.fontSizeMax = 38f;
+        info.lineSpacing = 4f;
         info.textWrappingMode = TextWrappingModes.Normal;
         info.overflowMode = TextOverflowModes.Overflow;
 
         Color navy = new Color(0.1f, 0.24f, 0.4f, 1f);
         Color border = new Color(0.24f, 0.34f, 0.46f, 1f);
-        Button a = NewButton(root.transform, "AnswerButtonA", C, new Vector2(0f, -160f), new Vector2(656f, 84f), "A", navy, () => { });
-        Button b = NewButton(root.transform, "AnswerButtonB", C, new Vector2(0f, -256f), new Vector2(656f, 84f), "B", navy, () => { });
+        Button a = NewButton(root.transform, "AnswerButtonA", C, new Vector2(0f, -148f), new Vector2(656f, 96f), "A", navy, () => { });
+        Button b = NewButton(root.transform, "AnswerButtonB", C, new Vector2(0f, -252f), new Vector2(656f, 96f), "B", navy, () => { });
         foreach (Button btn in new[] { a, b })
         {
             Image img = btn.GetComponent<Image>();
@@ -310,12 +311,14 @@ public class ImageTargetHandler : MonoBehaviour
             TextMeshProUGUI lbl = btn.GetComponentInChildren<TextMeshProUGUI>();
             if (lbl != null)
             {
-                lbl.fontSize = 26f;
+                lbl.fontSize = 28f;
                 lbl.enableAutoSizing = true;
-                lbl.fontSizeMin = 18f;
-                lbl.fontSizeMax = 26f;
+                lbl.fontSizeMin = 21f;
+                lbl.fontSizeMax = 28f;
+                lbl.lineSpacing = 2f;
                 lbl.alignment = TextAlignmentOptions.MidlineLeft;
-                lbl.margin = new Vector4(24f, 4f, 16f, 4f);
+                lbl.overflowMode = TextOverflowModes.Overflow;
+                lbl.margin = new Vector4(26f, 6f, 16f, 6f);
             }
         }
         a.gameObject.SetActive(false);
@@ -649,7 +652,7 @@ public class ImageTargetHandler : MonoBehaviour
             float max = t.fontSize;
             t.enableAutoSizing = true;
             t.fontSizeMax = max;
-            t.fontSizeMin = Mathf.Max(1f, max * 0.4f);
+            t.fontSizeMin = Mathf.Min(max, Mathf.Max(18f, max * 0.6f));
         }
         t.text = text;
     }
@@ -798,13 +801,13 @@ public class ImageTargetHandler : MonoBehaviour
 
         Button menu = NewButton(root, "BtnMenu", TL, new Vector2(140f, -56f - topInset), new Vector2(220f, 84f), "< MENU", chip, GoToMenu);
         menuLabel = menu.GetComponentInChildren<TextMeshProUGUI>();
-        Button gear = NewButton(root, "BtnChecklist", TR, new Vector2(-350f, -56f - topInset), new Vector2(320f, 84f), "GEAR LIST 0/6", chip, ToggleChecklistDrawer);
+        Button gear = NewButton(root, "BtnChecklist", TR, new Vector2(-350f, -56f - topInset), new Vector2(320f, 84f), "CHECKLIST 0/6", chip, ToggleChecklistDrawer);
         gearLabel = gear.GetComponentInChildren<TextMeshProUGUI>();
         menuLabel.fontSize = 26f;
         gearLabel.fontSize = 26f;
 
-        progressFill = NewProgressBar(root, TM, new Vector2(0f, -138f - topInset), new Vector2(620f, 36f), "VERIFIED 0/6", out progressLabel);
-        scoreLabel = NewText(root, "SCORE 0/6", 26, new Color(0.35f, 0.9f, 0.5f), TextAlignmentOptions.Center, TM, new Vector2(0f, -188f - topInset), new Vector2(360f, 44f));
+        progressFill = NewProgressBar(root, TM, new Vector2(0f, -138f - topInset), new Vector2(620f, 36f), "PROGRESS 0/6", out progressLabel);
+        scoreLabel = NewText(root, "SCORE 0 / 6", 26, new Color(0.35f, 0.9f, 0.5f), TextAlignmentOptions.Center, TM, new Vector2(0f, -188f - topInset), new Vector2(360f, 44f));
         scoreLabel.fontStyle = FontStyles.Bold;
 
         BuildReticle(root, C, new Vector2(0f, 60f));
@@ -841,8 +844,8 @@ public class ImageTargetHandler : MonoBehaviour
         checklistPanel = bg.gameObject;
         Transform t = checklistPanel.transform;
 
-        NewText(t, "UNDERGROUND EQUIPMENT CHECKLIST", 34, new Color(1f, 0.85f, 0.2f), TextAlignmentOptions.Center, C, new Vector2(0f, 390f), new Vector2(820f, 70f));
-        drawerProgressFill = NewProgressBar(t, C, new Vector2(0f, 320f), new Vector2(760f, 40f), "VERIFIED 0/6", out drawerProgressLabel);
+        NewText(t, "EQUIPMENT CHECKLIST", 34, new Color(1f, 0.85f, 0.2f), TextAlignmentOptions.Center, C, new Vector2(0f, 390f), new Vector2(820f, 70f));
+        drawerProgressFill = NewProgressBar(t, C, new Vector2(0f, 320f), new Vector2(760f, 40f), "PROGRESS 0/6", out drawerProgressLabel);
 
         float y = 230f;
         foreach (string key in itemOrder)
@@ -909,13 +912,13 @@ public class ImageTargetHandler : MonoBehaviour
         int done = itemsSeen.Count;
         float ratio = total > 0 ? (float)done / total : 0f;
 
-        if (gearLabel != null) gearLabel.text = "GEAR LIST " + done + "/" + total;
-        if (progressLabel != null) progressLabel.text = "VERIFIED " + done + "/" + total;
-        if (drawerProgressLabel != null) drawerProgressLabel.text = "VERIFIED " + done + "/" + total;
+        if (gearLabel != null) gearLabel.text = "CHECKLIST " + done + "/" + total;
+        if (progressLabel != null) progressLabel.text = "PROGRESS " + done + "/" + total;
+        if (drawerProgressLabel != null) drawerProgressLabel.text = "PROGRESS " + done + "/" + total;
         SetFill(progressFill, ratio);
         SetFill(drawerProgressFill, ratio);
-        if (hudScoreText != null) hudScoreText.text = "Score: " + score + "/" + total;
-        if (scoreLabel != null) scoreLabel.text = "SCORE " + score + "/" + total;
+        if (hudScoreText != null) hudScoreText.text = "Score: " + score + " / " + total;
+        if (scoreLabel != null) scoreLabel.text = "SCORE " + score + " / " + total;
 
         foreach (string key in itemOrder)
         {
@@ -924,11 +927,11 @@ public class ImageTargetHandler : MonoBehaviour
             string title = itemDatabase[key].title;
             bool ok;
             if (results.TryGetValue(key, out ok))
-                row.text = ok ? "<color=#4ADE80>OK</color>      " + title : "<color=#F87171>MISS</color>    " + title;
+                row.text = ok ? "<color=#4ADE80>DONE</color>     " + title : "<color=#F87171>REVIEW</color>  " + title;
             else if (detectedKeys.Contains(key))
-                row.text = "<color=#FACC15>SEEN</color>    <color=#D1D5DB>" + title + "</color>";
+                row.text = "<color=#FACC15>SCANNED</color>   <color=#D1D5DB>" + title + "</color>";
             else
-                row.text = "<color=#6B7280>WAIT</color>    " + title;
+                row.text = "<color=#6B7280>TO DO</color>    " + title;
         }
     }
 
@@ -958,8 +961,8 @@ public class ImageTargetHandler : MonoBehaviour
         {
             bannerKeyShown = shown;
             statusBannerText.text = focus == null
-                ? "SCANNING... POINT CAMERA AT SAFETY EQUIPMENT"
-                : "TARGET LOCKED: <color=#38BDF8>" + itemDatabase[focus].title + "</color>";
+                ? "Point the camera at equipment or signage"
+                : "Found: <color=#38BDF8>" + itemDatabase[focus].title + "</color>";
         }
 
         // Reticle: yellow while scanning, green on lock
