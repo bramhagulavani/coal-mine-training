@@ -47,6 +47,7 @@ locally and replayed when the backend is reachable.
 - Unique session IDs, event timelines, device metadata, and outcome summaries.
 - Offline-first telemetry with automatic queue replay.
 - Trainer dashboard with live polling, KPI cards, charts, filters, and a session detail modal.
+- Account-based dashboard access with admin-issued signup tokens and password-reset requests.
 - Server-rendered PDF report for every session.
 - Optional AR-marker walking mode for room-scale VR movement on a printed floor marker.
 
@@ -62,12 +63,12 @@ Android app (Unity 6)
        │ local JSONL queue (offline-first)
        ▼
 Express 5 API (TrainerDashboard/server.js)
-       │ Mongoose
+       │ Mongoose 9
        ▼
-MongoDB (local or Atlas)
-       │ REST
+MongoDB — coalminevr database (local or Atlas)
+       │ REST + signed dashboard session token
        ▼
-React 19 + Vite dashboard → charts, filters, session detail, PDF
+React 19 + Vite dashboard → sign-in, charts, filters, session detail, PDF
 ```
 
 ---
@@ -79,8 +80,8 @@ React 19 + Vite dashboard → charts, filters, session detail, PDF
 | App | Unity 6 (`6000.5.10f1`), C#, Universal Render Pipeline |
 | AR | AR Foundation, ARCore XR Plugin |
 | VR / input | XR Interaction Toolkit, OpenXR, Unity Input System |
-| Backend | Node.js 22, Express 5, Mongoose 9, PDFKit |
-| Database | MongoDB (local or MongoDB Atlas) |
+| Backend | Node.js 22, Express 5, Mongoose 9, PDFKit, Node `crypto` |
+| Database | MongoDB (local or MongoDB Atlas), canonical database `coalminevr` |
 | Dashboard | React 19, Vite 8, Tailwind CSS 4, Recharts, Axios |
 | Reports | PDFKit (server-side) |
 | Assets | Git LFS for large binary files |
@@ -93,10 +94,11 @@ React 19 + Vite dashboard → charts, filters, session detail, PDF
 Coal_Mine_ARVR/
 ├── README.md                  # This guide
 ├── context.md                 # Complete technical reference
+├── Updated_context.md         # Feature snapshot, recent changelog, roadmap
 ├── docs/
-│   ├── README.md              # Documentation index
-│   ├── scenario1/README.md    # Scenario 01 deep dive
-│   └── scenario2/README.md    # Scenario 02 deep dive
+│   ├── Guide.md               # Documentation index
+│   ├── scenario1.md           # Scenario 01 deep dive
+│   └── scenario2.md           # Scenario 02 deep dive
 │
 ├── Assets/                    # Unity source
 │   ├── ARImages/              # AR reference targets
@@ -114,12 +116,12 @@ Coal_Mine_ARVR/
 └── TrainerDashboard/          # Backend + trainer dashboard
     ├── README.md              # Dashboard guide
     ├── DEPLOYMENT.md          # Atlas + Vercel walkthrough
-    ├── server.js              # Express API and MongoDB model
+    ├── server.js              # Express API, MongoDB models, auth, session routes
     ├── lib/pdfReport.js       # PDF report builder
-    ├── scripts/               # Frontend bundling script
+    ├── scripts/               # Frontend bundling + DB migration scripts
     └── frontend/              # React + Vite dashboard
         ├── README.md
-        └── src/
+        └── src/               # Dashboard, auth screen, admin console, detail modal
 ```
 
 Generated folders (`Library/`, `Temp/`, `Logs/`, `UserSettings/`, `.utmp/`, `build/`,
@@ -155,11 +157,19 @@ Edit `.env` if you need a different MongoDB instance:
 ```env
 PORT=3000
 MONGODB_URI=mongodb://127.0.0.1:27017/coalminevr
+MONGODB_DB=coalminevr
+AUTH_SECRET=replace-with-a-long-random-secret
 ```
 
-For MongoDB Atlas, use the `mongodb+srv://...` URI from the Atlas dashboard. Without a local
-MongoDB or a configured URI, the API starts but the database routes return a database-unavailable
-response.
+For MongoDB Atlas, use the `mongodb+srv://...` URI from the Atlas dashboard and keep the
+`/coalminevr` database name in the path. `server.js` also pins the database with
+`MONGODB_DB=coalminevr`, so a path-less URI cannot silently fall back to the default `test`
+database. Without a local MongoDB or a configured URI, the API starts but the database routes
+return a database-unavailable response.
+
+If you are upgrading an older deployment, run `npm run migrate-db` once to copy legacy auth
+documents from `test` and merge the old `sessions_test` collection into `coalminevr.sessions`
+(non-destructive and idempotent).
 
 Verify the API:
 
@@ -176,7 +186,8 @@ npm run dev                   # Dashboard at http://localhost:5173
 ```
 
 Open **http://localhost:5173**. During development, Vite proxies `/api` and `/health` to
-`http://localhost:3000`.
+`http://localhost:3000`. You will see the sign-in window before the dashboard loads; the seeded
+default admin is `coalvradmin@gmail.com` / `admin#VR321` (change it for any shared deployment).
 
 ### 3. Production-style single server (optional)
 
@@ -193,6 +204,7 @@ npm start                     # serves dashboard + API from http://localhost:300
 | `npm run dev` | `TrainerDashboard/` | Start the API with file watching |
 | `npm start` | `TrainerDashboard/` | Start the API |
 | `npm run build` | `TrainerDashboard/` | Build the frontend into `public/` |
+| `npm run migrate-db` | `TrainerDashboard/` | Consolidate legacy `test` / `sessions_test` data into `coalminevr` (idempotent, non-destructive) |
 | `npm run dev` | `TrainerDashboard/frontend/` | Start the Vite dev server |
 | `npm run build` | `TrainerDashboard/frontend/` | Build the production bundle |
 | `npm run lint` | `TrainerDashboard/frontend/` | Run Oxlint |
@@ -236,7 +248,8 @@ for plain-HTTP LAN testing.
 
 ## Using the dashboard
 
-1. Open **http://localhost:5173**.
+1. Open **http://localhost:5173** and sign in (or sign up with an access token issued from the admin
+   console). See [Dashboard access and authentication](#dashboard-access-and-authentication).
 2. Live sessions appear in the table and update every 5 seconds when **LIVE SYNC** is enabled.
 3. Filter by mode, scenario, status, or search by session ID, trainee, device, or scenario.
 4. Click a row to open the session detail modal:
@@ -245,7 +258,23 @@ for plain-HTTP LAN testing.
    - event timeline with severity,
    - PDF report download.
 5. If the backend is unreachable, the dashboard shows realistic demo telemetry with an offline
-   banner so the UI remains usable.
+   banner so the UI remains usable. If the API responds with zero sessions, the table shows an
+   honest empty state instead of demo rows.
+
+### Dashboard access and authentication
+
+- **Sign in** with an email and password. Sessions are signed with `AUTH_SECRET` and expire after
+  `AUTH_SESSION_HOURS` (default 168 hours / 7 days).
+- **Sign up** requires a single-use access token generated by an admin from **ACCESS TOKENS** in the
+  dashboard header. Tokens can grant the `admin` or `user` (trainer) role.
+- **Forgot password** submits a reset request; an admin issues a one-time reset code from
+  **ACCESS TOKENS → PASSWORD RESETS** (the code expires after 30 minutes).
+- **Default admin** seeded on first connection: `coalvradmin@gmail.com` / `admin#VR321` (configure
+  with `DEFAULT_ADMIN_EMAIL` / `DEFAULT_ADMIN_PASSWORD`; quote values containing `#` in `.env`).
+- **Browser access:** dashboard read routes (`GET /api/sessions`, session detail, PDF, legacy
+  results) require `Authorization: Bearer <token>` (the PDF link may also use `?token=<token>`).
+  Admin routes (`/api/admin/*`) require the `admin` role. Unity telemetry ingestion routes remain
+  open so existing APK builds keep uploading.
 
 ---
 
@@ -267,11 +296,13 @@ for plain-HTTP LAN testing.
 
 | Document | What it covers |
 | :--- | :--- |
-| [`context.md`](context.md) | Complete technical context: architecture, scenes, scripts, data model, API, configuration, deployment, roadmap |
+| [`context.md`](context.md) | Complete technical context: architecture, scenes, scripts, data model, API, auth, configuration, deployment, roadmap |
+| [`Updated_context.md`](Updated_context.md) | Feature snapshot, recent changelog (Dec 2026), remaining roadmap |
+| [`docs/Guide.md`](docs/Guide.md) | Documentation index and suggested reading order |
 | [`docs/scenario1.md`](docs/scenario1.md) | Scenario 01 — roof fall, toxic gas, and smoke-maze evacuation |
 | [`docs/scenario2.md`](docs/scenario2.md) | Scenario 02 — controlled blasting and misfire protocol |
-| [`TrainerDashboard/README.md`](TrainerDashboard/README.md) | Backend and dashboard guide, API overview, run commands |
-| [`TrainerDashboard/frontend/README.md`](TrainerDashboard/frontend/README.md) | React dashboard structure, scripts, and integration |
+| [`TrainerDashboard/README.md`](TrainerDashboard/README.md) | Backend and dashboard guide, auth API, database model, migration, run commands |
+| [`TrainerDashboard/frontend/README.md`](TrainerDashboard/frontend/README.md) | React dashboard structure, auth flow, scripts, and integration |
 | [`TrainerDashboard/DEPLOYMENT.md`](TrainerDashboard/DEPLOYMENT.md) | MongoDB Atlas, Vercel, and Render deployment |
 
 ---
@@ -280,14 +311,18 @@ for plain-HTTP LAN testing.
 
 The recommended free deployment is:
 
-1. **MongoDB Atlas M0** for the database.
-2. **Vercel** for the Express API (root directory `TrainerDashboard`, env `MONGODB_URI`).
+1. **MongoDB Atlas M0** for the database (keep `/coalminevr` in the URI and set
+   `MONGODB_DB=coalminevr`).
+2. **Vercel** for the Express API (root directory `TrainerDashboard`, env `MONGODB_URI`,
+   `MONGODB_DB`, `AUTH_SECRET`, and the default admin variables).
 3. **Vercel** for the dashboard (root directory `TrainerDashboard/frontend`, env
    `VITE_API_URL=https://<backend>.vercel.app`).
 4. Point the Unity **SERVER CONFIG** at the deployed backend URL.
 
-The backend can also serve the dashboard and API from one Vercel project. Full steps and
-troubleshooting are in [`TrainerDashboard/DEPLOYMENT.md`](TrainerDashboard/DEPLOYMENT.md).
+The backend can also serve the dashboard and API from one Vercel project. If the deployment was
+previously writing auth data to `test` or sessions to `sessions_test`, run `npm run migrate-db` once
+against the same `MONGODB_URI` and redeploy. Full steps and troubleshooting are in
+[`TrainerDashboard/DEPLOYMENT.md`](TrainerDashboard/DEPLOYMENT.md).
 
 ---
 

@@ -7,10 +7,7 @@ using TMPro;
 
 namespace CoalMineVR.ArInspection.Ppe
 {
-    /// <summary>
-    /// Orchestrates PPE CHECK mode: camera source, auto orientation calibration, Burst preprocessing,
-    /// Sentis/Inference Engine async inference, YOLO decode, compliance evaluation, UI, storage, and BackendSync events.
-    /// </summary>
+    /// <summary>Runs PPE Check: camera capture, inference, compliance evaluation, HUD, report, and sync.</summary>
     public sealed class PpeModeController : MonoBehaviour
     {
         public const string PrefKeyPpeProfile = "CMVR_PpeProfile";
@@ -20,7 +17,7 @@ namespace CoalMineVR.ArInspection.Ppe
         {
             public GameObject root;
             public Image border;
-            public Image square;
+            public Image pill;
             public TextMeshProUGUI labelText;
             public TextMeshProUGUI statusText;
             public PpeItemStatus lastStatus = (PpeItemStatus)(-1);
@@ -29,6 +26,20 @@ namespace CoalMineVR.ArInspection.Ppe
             public string lastId;
         }
 
+        private const float DockBottomMargin = 16f;
+        private const float DockSideMargin = 16f;
+        private const float DockFooterBottom = 10f;
+        private const float DockFooterHeight = 28f;
+        private const float DockActionsBottom = 46f;
+        private const float DockActionsHeight = 104f;
+        private const float DockHoldBottom = 160f;
+        private const float DockHoldHeight = 10f;
+        private const float DockRowsBottom = 178f;
+        private const float DockRowHeight = 58f;
+        private const float DockRowSpacing = 6f;
+        private const float DockTopPad = 14f;
+        private const int TimerWarningSeconds = 10;
+
         private ArInspectionHub ownerHub;
         private Canvas parentCanvas;
         private RectTransform safeAreaParent;
@@ -36,7 +47,6 @@ namespace CoalMineVR.ArInspection.Ppe
         private Action onMainMenu;
         private bool uiBuilt;
 
-        // Config & ML state
         private PpeConfigLoadResult configResult;
         private PpeModelInfoLoadResult modelInfoResult;
         private float[] effectiveThresholds;
@@ -64,33 +74,27 @@ namespace CoalMineVR.ArInspection.Ppe
         private double simFakeClock;
         private PpeEvaluationSnapshot lastSnapshot;
 
-        // Cached UI state to prevent per-frame string churn
         private string cachedGuidance = string.Empty;
         private int cachedSecondsLeft = -1;
-        private string cachedDevStats = string.Empty;
-        private float fpsAccumTime;
-        private int fpsFrameCount;
-        private float currentFps;
 
-        // UI widgets
         private PpeOverlayView overlayView;
         private PpeReportScreen reportScreen;
         private GameObject ppeHudRoot;
         private TextMeshProUGUI profileBtnLabel;
         private TextMeshProUGUI timerText;
+        private Image timerChipBorder;
         private TextMeshProUGUI guidanceText;
+        private float nextDiagnosticLogTime;
+        private int diagnosticFrames;
         private GameObject holdBarRoot;
         private Image holdFillImg;
         private GameObject errorRoot;
         private TextMeshProUGUI errorMessageText;
         private readonly ChecklistRowUi[] checklistRows = new ChecklistRowUi[MaxChecklistRows];
+        private RectTransform bottomDockRT;
+        private int dockRowCount = -1;
 
-        // Dev-only UI
-        private GameObject devBarRoot;
-        private TextMeshProUGUI devStatsText;
-        private TextMeshProUGUI rawToggleLabel;
         private bool showRawDetections;
-        private string devSnapshotJsonCache;
 
         public bool IsActive => isModeActive;
         public bool IsReportVisible => reportScreen != null && reportScreen.IsVisible;
@@ -117,7 +121,7 @@ namespace CoalMineVR.ArInspection.Ppe
 
             if (!PpeInferenceRunner.HasModelAsset(cfg.Config.modelResourcePath))
             {
-                reason = "Model missing in Resources/" + cfg.Config.modelResourcePath;
+                reason = PpeStrings.GenericUnavailable;
                 return false;
             }
 
@@ -145,14 +149,14 @@ namespace CoalMineVR.ArInspection.Ppe
             configResult = PpeConfigLoader.LoadConfig();
             if (!configResult.Loaded)
             {
-                ShowErrorPanel(configResult.ErrorMessage ?? PpeStrings.GenericUnavailable);
+                ShowErrorPanel(PpeStrings.GenericUnavailable);
                 return false;
             }
 
             modelInfoResult = PpeConfigLoader.LoadModelInfo(configResult.Config.modelInfoResourcePath);
             if (!modelInfoResult.Loaded)
             {
-                ShowErrorPanel(modelInfoResult.ErrorMessage ?? PpeStrings.GenericUnavailable);
+                ShowErrorPanel(PpeStrings.GenericUnavailable);
                 return false;
             }
 
@@ -161,11 +165,10 @@ namespace CoalMineVR.ArInspection.Ppe
             visibleProfiles.AddRange(PpeConfigLoader.GetVisibleProfiles(configResult.Config, modelInfoResult.Info.isBootstrap));
             if (visibleProfiles.Count == 0)
             {
-                ShowErrorPanel("No PPE profiles available for this model.");
+                ShowErrorPanel(PpeStrings.GenericUnavailable);
                 return false;
             }
 
-            // Restore last chosen profile
             activeProfileIdx = 0;
             string savedProf = PlayerPrefs.GetString(PrefKeyPpeProfile, string.Empty);
             for (int i = 0; i < visibleProfiles.Count; i++)
@@ -179,7 +182,6 @@ namespace CoalMineVR.ArInspection.Ppe
 
             frameInterval = 1f / Mathf.Max(1, configResult.Config.maxInferenceFps);
 
-            // Init frame source (EditorWebcam on Editor with webcam, ARCameraManager on device)
             DisposeRuntimeResources();
 #if UNITY_EDITOR
             if (WebCamTexture.devices != null && WebCamTexture.devices.Length > 0)
@@ -192,12 +194,9 @@ namespace CoalMineVR.ArInspection.Ppe
 
             if (frameSource.IsCameraMissing)
             {
-                // Allow simulator in dev/editor even without camera, otherwise show clear error
 #if !(UNITY_EDITOR || DEVELOPMENT_BUILD)
                 ShowErrorPanel(PpeStrings.CameraUnavailable);
                 return false;
-#else
-                ownerHub?.ShowToast(PpeStrings.CameraUnavailable + " (Dev Simulator available)", 3.0f);
 #endif
             }
 
@@ -208,13 +207,10 @@ namespace CoalMineVR.ArInspection.Ppe
                 if (!inferenceRunner.Initialize(configResult.Config.modelResourcePath,
                     modelInfoResult.Info.inputSize, modelInfoResult.Info.classes.Length))
                 {
-                    ShowErrorPanel(inferenceRunner.LastError ?? PpeStrings.GenericUnavailable);
+                    ShowErrorPanel(PpeStrings.GenericUnavailable);
                     DisposeRuntimeResources();
                     return false;
                 }
-
-                if (inferenceRunner.ConsumeCpuFallbackToastFlag())
-                    ownerHub?.ShowToast(PpeStrings.CpuFallbackToast, 3.0f);
             }
 
             StartNewCheckSession(false);
@@ -262,14 +258,9 @@ namespace CoalMineVR.ArInspection.Ppe
         public void ToggleRawDetections()
         {
             showRawDetections = !showRawDetections;
-            if (rawToggleLabel != null)
-                rawToggleLabel.text = showRawDetections ? "RAW: ON" : "RAW: OFF";
         }
 
-        /// <summary>
-        /// Drives compliance + overlay deterministically from PpeSimulator (#if UNITY_EDITOR || DEVELOPMENT_BUILD)
-        /// without requiring a live camera or ONNX worker.
-        /// </summary>
+        /// <summary>Drives the PPE check from PpeSimulator in editor/dev builds without a camera.</summary>
         public void InjectSimulatedFrame(PpeDetection[] detections, int count, double simTimeSec)
         {
             if (!isModeActive) return;
@@ -331,7 +322,7 @@ namespace CoalMineVR.ArInspection.Ppe
 
             double clock = simMode ? initialClock : (double)Time.realtimeSinceStartup;
             evaluator = new PpeComplianceEvaluator(configResult, profile, clock);
-            orientation.Begin(Screen.orientation, frameSource != null && frameSource.IsMirrorDefault, Camera.main);
+            orientation.Begin(Screen.orientation, frameSource != null && frameSource.IsMirrorDefault);
 
             if (errorRoot != null) errorRoot.SetActive(false);
             if (reportScreen != null) reportScreen.Hide();
@@ -347,6 +338,9 @@ namespace CoalMineVR.ArInspection.Ppe
 
             cachedGuidance = string.Empty;
             cachedSecondsLeft = -1;
+            dockRowCount = -1;
+            nextDiagnosticLogTime = 0f;
+            diagnosticFrames = 0;
             ResetChecklistRows(profile);
             nextCaptureTime = 0f;
         }
@@ -362,27 +356,14 @@ namespace CoalMineVR.ArInspection.Ppe
         {
             if (!isModeActive || isPaused || resultFinalized || simulationDriven) return;
 
-            fpsAccumTime += Time.unscaledDeltaTime;
-            fpsFrameCount++;
-            if (fpsAccumTime >= 0.5f)
-            {
-                currentFps = fpsFrameCount / fpsAccumTime;
-                fpsAccumTime = 0f;
-                fpsFrameCount = 0;
-            }
-
-            if (inferenceRunner == null || !inferenceRunner.IsReady || frameSource == null || !frameSource.IsReady)
+            if (inferenceRunner == null || !inferenceRunner.IsReady)
                 return;
 
-            // Collect completed async inference without blocking main thread
             float[] rawOut;
             int dim1, dim2;
             float inferMs;
             if (inferenceRunner.TryCollectResult(out rawOut, out dim1, out dim2, out inferMs))
             {
-                if (inferenceRunner.ConsumeCpuFallbackToastFlag())
-                    ownerHub?.ShowToast(PpeStrings.CpuFallbackToast, 3.0f);
-
                 if (inferenceRunner.HasClassMismatchError)
                 {
                     StopModeKeepError(PpeStrings.ClassMismatchError);
@@ -408,14 +389,14 @@ namespace CoalMineVR.ArInspection.Ppe
                     return;
                 }
 
-                orientation.ObserveDetections(decodedBuffer, detCount, Screen.orientation, Camera.main);
+                orientation.ObserveDetections(decodedBuffer, detCount, Screen.orientation);
                 double now = Time.realtimeSinceStartup;
                 PpeEvaluationSnapshot snap = evaluator.Evaluate(decodedBuffer, detCount, now);
                 lastSnapshot = snap;
 
                 RenderDetectionsOverlay(decodedBuffer, detCount, lb.uprightWidth, lb.uprightHeight, snap);
                 UpdateChecklistAndBannerUi(snap, now);
-                UpdateDevStats(inferMs);
+                LogDiagnostics(decodedBuffer, detCount, lb, inferMs, snap);
                 CheckVerdictTransition(snap);
                 if (resultFinalized) return;
             }
@@ -426,8 +407,8 @@ namespace CoalMineVR.ArInspection.Ppe
                 return;
             }
 
-            // Schedule next frame if runner idle and throttle window elapsed
-            if (!inferenceRunner.IsInFlight && Time.unscaledTime >= nextCaptureTime)
+            if (!inferenceRunner.IsInFlight && Time.unscaledTime >= nextCaptureTime &&
+                frameSource != null && frameSource.IsReady)
             {
                 nextCaptureTime = Time.unscaledTime + frameInterval;
                 int srcW, srcH;
@@ -446,9 +427,6 @@ namespace CoalMineVR.ArInspection.Ppe
 
                     if (!inferenceRunner.TryBeginInference(preprocessor.NchwBuffer))
                     {
-                        if (inferenceRunner.ConsumeCpuFallbackToastFlag())
-                            ownerHub?.ShowToast(PpeStrings.CpuFallbackToast, 3.0f);
-
                         if (inferenceRunner.HasClassMismatchError)
                             StopModeKeepError(PpeStrings.ClassMismatchError);
                         else if (inferenceRunner.TooManyFailures)
@@ -459,6 +437,44 @@ namespace CoalMineVR.ArInspection.Ppe
         }
 
         private LetterboxParams currentLetterbox;
+
+        /// <summary>
+        /// Periodic Logcat diagnostics (no on-screen debug text): calibration state, rotation,
+        /// top detection, backend, and timing. Runs at most once every 2 seconds on device/editor.
+        /// </summary>
+        private void LogDiagnostics(PpeDetection[] dets, int detCount, LetterboxParams lb, float inferMs, PpeEvaluationSnapshot snap)
+        {
+#if UNITY_ANDROID || UNITY_EDITOR || DEVELOPMENT_BUILD
+            diagnosticFrames++;
+            float now = Time.realtimeSinceStartup;
+            if (now < nextDiagnosticLogTime) return;
+            nextDiagnosticLogTime = now + 2f;
+
+            string top = "none";
+            float topConf = 0f;
+            for (int i = 0; i < detCount; i++)
+            {
+                if (dets[i].confidence > topConf)
+                {
+                    topConf = dets[i].confidence;
+                    top = dets[i].className;
+                }
+            }
+
+            Debug.Log("[PPE][Diag] frames=" + diagnosticFrames +
+                      " calib=" + orientation.IsCalibrating +
+                      " rot=" + orientation.CurrentRotation +
+                      " mirror=" + orientation.CurrentMirror +
+                      " probe=" + orientation.ProbeFrameCount +
+                      " src=" + lb.srcWidth + "x" + lb.srcHeight +
+                      " up=" + lb.uprightWidth + "x" + lb.uprightHeight +
+                      " dets=" + detCount +
+                      " top=" + top + ":" + topConf.ToString("F2") +
+                      " person=" + (snap != null && snap.subjectFound) +
+                      " backend=" + (inferenceRunner != null ? inferenceRunner.ActiveBackend.ToString() : "none") +
+                      " ms=" + inferMs.ToString("F0"));
+#endif
+        }
 
         private void OnApplicationPause(bool pause)
         {
@@ -517,7 +533,7 @@ namespace CoalMineVR.ArInspection.Ppe
             PpeStorage.SaveCheckResult(record);
             SendBackendEvent(record, cleared, traineeId);
 
-            reportScreen.Show(snap, profile, modelInfoResult != null ? modelInfoResult.Info : null, backendLabel, avgMs);
+            reportScreen.Show(snap, profile);
         }
 
         private static void SendBackendEvent(PpeCheckRecord rec, bool cleared, string traineeId)
@@ -557,7 +573,7 @@ namespace CoalMineVR.ArInspection.Ppe
             if (snap != null && snap.subjectFound)
             {
                 Color subCol = snap.holdProgress > 0f ? InspectionUiFactory.ColGreen : InspectionUiFactory.ColCyan;
-                overlayView.PushBox(snap.subjectBoxNorm, upW, upH, "SUBJECT", 1.0f, subCol, true);
+                overlayView.PushBox(snap.subjectBoxNorm, upW, upH, "PERSON", 1.0f, subCol, true);
             }
 
             if (dets != null)
@@ -625,10 +641,19 @@ namespace CoalMineVR.ArInspection.Ppe
             if (snap == null) return;
 
             int secsLeft = Mathf.Max(0, Mathf.CeilToInt(configResult.Config.timeoutSeconds - snap.elapsedSeconds));
-            if (secsLeft != cachedSecondsLeft && timerText != null)
+            if (secsLeft != cachedSecondsLeft)
             {
                 cachedSecondsLeft = secsLeft;
-                timerText.text = secsLeft + "s";
+                if (timerText != null)
+                {
+                    int mins = secsLeft / 60;
+                    int secs = secsLeft % 60;
+                    timerText.text = mins > 0 ? mins + ":" + secs.ToString("00") : secs + "s";
+                    bool warn = secsLeft <= TimerWarningSeconds;
+                    timerText.color = warn ? InspectionUiFactory.ColRed : InspectionUiFactory.ColAmber;
+                    if (timerChipBorder != null)
+                        timerChipBorder.color = warn ? InspectionUiFactory.ColRed : InspectionUiFactory.ColBorder;
+                }
             }
 
             string nextGuidance;
@@ -689,8 +714,9 @@ namespace CoalMineVR.ArInspection.Ppe
                             break;
                     }
 
-                    row.border.color = col;
-                    row.square.color = col;
+                    row.border.color = Color.Lerp(InspectionUiFactory.ColBorder, col, 0.55f);
+                    if (row.pill != null)
+                        row.pill.color = new Color(col.r * 0.24f, col.g * 0.24f, col.b * 0.24f, 0.96f);
                     row.statusText.color = col;
                     row.statusText.text = sText;
                 }
@@ -714,23 +740,21 @@ namespace CoalMineVR.ArInspection.Ppe
 
                 PpeItemEvaluation eval = initSnap.items[i];
                 row.lastId = null;
-                row.labelText.text = eval.title + " [" + (eval.isRequired ? PpeStrings.TagRequired : PpeStrings.TagAdvisory) + "]";
+                row.labelText.text = eval.title;
             }
 
+            ApplyDockLayout(Mathf.Max(1, count));
             UpdateChecklistAndBannerUi(initSnap, simFakeClock);
         }
 
-        private void UpdateDevStats(float lastMs)
+        private void ApplyDockLayout(int rowCount)
         {
-            if (devStatsText == null) return;
-            string next = string.Format("FPS:{0:F0}  {1:F1}ms  {2}  R:{3}{4}",
-                currentFps, lastMs, inferenceRunner.ActiveBackend, orientation.CurrentRotation,
-                orientation.CurrentMirror ? "M" : "");
-            if (!string.Equals(next, cachedDevStats, StringComparison.Ordinal))
-            {
-                cachedDevStats = next;
-                devStatsText.text = next;
-            }
+            if (bottomDockRT == null || rowCount == dockRowCount) return;
+            dockRowCount = rowCount;
+            float rowsHeight = rowCount * DockRowHeight + Mathf.Max(0, rowCount - 1) * DockRowSpacing;
+            float dockHeight = DockRowsBottom + rowsHeight + DockTopPad;
+            bottomDockRT.offsetMin = new Vector2(DockSideMargin, DockBottomMargin);
+            bottomDockRT.offsetMax = new Vector2(-DockSideMargin, dockHeight + DockBottomMargin);
         }
 
         private void StopModeKeepError(string message)
@@ -783,34 +807,41 @@ namespace CoalMineVR.ArInspection.Ppe
             InspectionUiFactory.Stretch((RectTransform)ppeHudRoot.transform);
             ppeHudRoot.transform.SetAsFirstSibling();
 
-            // Top bar
             RectTransform topBar = InspectionUiFactory.MakeBorderedPanel("PpeTopBar", ppeHudRoot.transform,
                 InspectionUiFactory.ColBorder, InspectionUiFactory.ColPanel, 2f, false);
             topBar.anchorMin = new Vector2(0f, 1f);
             topBar.anchorMax = new Vector2(1f, 1f);
             topBar.pivot = new Vector2(0.5f, 1f);
-            topBar.offsetMin = new Vector2(16f, -152f);
-            topBar.offsetMax = new Vector2(-16f, -16f);
+            topBar.offsetMin = new Vector2(16f, -138f);
+            topBar.offsetMax = new Vector2(-16f, -14f);
 
             Button profileBtn = InspectionUiFactory.MakeButton("BtnProfileCycle", topBar, "PROFILE",
-                InspectionUiFactory.ColCyanBtn, InspectionUiFactory.ColCyan, 22f, CycleProfile, out profileBtnLabel);
+                InspectionUiFactory.ColCyanBtn, InspectionUiFactory.ColCyan, 21f, CycleProfile, out profileBtnLabel);
             RectTransform pRT = (RectTransform)profileBtn.transform;
             pRT.anchorMin = new Vector2(0f, 0.5f);
             pRT.anchorMax = new Vector2(1f, 0.5f);
             pRT.pivot = new Vector2(0f, 0.5f);
-            pRT.offsetMin = new Vector2(14f, -60f);
-            pRT.offsetMax = new Vector2(-340f, 60f);
+            pRT.offsetMin = new Vector2(10f, -46f);
+            pRT.offsetMax = new Vector2(-276f, 46f);
 
-            timerText = InspectionUiFactory.MakeText("TimerText", topBar, "60s", 28f,
+            RectTransform timerChip = InspectionUiFactory.MakeBorderedPanel("TimerChip", topBar,
+                InspectionUiFactory.ColBorder, new Color(0.12f, 0.16f, 0.22f, 0.95f), 2f, false);
+            timerChipBorder = timerChip.GetComponent<Image>();
+            timerChip.anchorMin = new Vector2(1f, 0.5f);
+            timerChip.anchorMax = new Vector2(1f, 0.5f);
+            timerChip.pivot = new Vector2(1f, 0.5f);
+            timerChip.anchoredPosition = new Vector2(-170f, 0f);
+            timerChip.sizeDelta = new Vector2(102f, 84f);
+
+            timerText = InspectionUiFactory.MakeText("TimerText", timerChip, "60s", 28f,
                 InspectionUiFactory.ColAmber, TextAlignmentOptions.Center, FontStyles.Bold, true);
-            timerText.rectTransform.anchorMin = new Vector2(1f, 0.5f);
-            timerText.rectTransform.anchorMax = new Vector2(1f, 0.5f);
-            timerText.rectTransform.pivot = new Vector2(1f, 0.5f);
-            timerText.rectTransform.anchoredPosition = new Vector2(-190f, 0f);
-            timerText.rectTransform.sizeDelta = new Vector2(130f, 80f);
+            timerText.enableAutoSizing = true;
+            timerText.fontSizeMin = 22f;
+            timerText.fontSizeMax = 28f;
+            InspectionUiFactory.Stretch(timerText.rectTransform, 6f);
 
             Button modeBtn = InspectionUiFactory.MakeButton("BtnPpeMode", topBar, PpeStrings.BtnMode,
-                InspectionUiFactory.ColMutedBtn, InspectionUiFactory.ColBorder, 22f, () =>
+                InspectionUiFactory.ColMutedBtn, InspectionUiFactory.ColBorder, 21f, () =>
                 {
                     StopPpeMode();
                     onExitToSelector?.Invoke();
@@ -819,78 +850,37 @@ namespace CoalMineVR.ArInspection.Ppe
             mRT.anchorMin = new Vector2(1f, 0.5f);
             mRT.anchorMax = new Vector2(1f, 0.5f);
             mRT.pivot = new Vector2(1f, 0.5f);
-            mRT.anchoredPosition = new Vector2(-12f, 0f);
-            mRT.sizeDelta = new Vector2(168f, InspectionUiFactory.MinTouchSize);
+            mRT.anchoredPosition = new Vector2(-8f, 0f);
+            mRT.sizeDelta = new Vector2(152f, InspectionUiFactory.MinTouchSize);
 
-            // Guidance strip
             RectTransform guidRT = InspectionUiFactory.MakeBorderedPanel("GuidanceStrip", ppeHudRoot.transform,
-                InspectionUiFactory.ColAmber, new Color(0.059f, 0.082f, 0.125f, 0.85f), 2f, false);
+                InspectionUiFactory.ColAmber, new Color(0.059f, 0.082f, 0.125f, 0.86f), 2f, false);
             guidRT.anchorMin = new Vector2(0f, 1f);
             guidRT.anchorMax = new Vector2(1f, 1f);
             guidRT.pivot = new Vector2(0.5f, 1f);
-            guidRT.offsetMin = new Vector2(16f, -228f);
-            guidRT.offsetMax = new Vector2(-16f, -162f);
+            guidRT.offsetMin = new Vector2(16f, -204f);
+            guidRT.offsetMax = new Vector2(-16f, -146f);
             guidanceText = InspectionUiFactory.MakeText("GuidanceTxt", guidRT, PpeStrings.GuidanceDefault,
-                22f, InspectionUiFactory.ColAmber, TextAlignmentOptions.Center, FontStyles.Bold, true);
+                21f, InspectionUiFactory.ColAmber, TextAlignmentOptions.Center, FontStyles.Bold, true);
             InspectionUiFactory.Stretch(guidanceText.rectTransform, 10f);
 
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            RectTransform devRT = InspectionUiFactory.MakeBorderedPanel("PpeDevBar", ppeHudRoot.transform,
-                InspectionUiFactory.ColBorder, new Color(0.04f, 0.06f, 0.10f, 0.85f), 2f, false);
-            devRT.anchorMin = new Vector2(0f, 1f);
-            devRT.anchorMax = new Vector2(1f, 1f);
-            devRT.pivot = new Vector2(0.5f, 1f);
-            devRT.offsetMin = new Vector2(16f, -310f);
-            devRT.offsetMax = new Vector2(-16f, -236f);
-            devBarRoot = devRT.gameObject;
-
-            devStatsText = InspectionUiFactory.MakeText("DevStats", devRT, "FPS:0", 20f,
-                InspectionUiFactory.ColCyan, TextAlignmentOptions.Left, FontStyles.Normal, true);
-            devStatsText.rectTransform.anchorMin = new Vector2(0f, 0f);
-            devStatsText.rectTransform.anchorMax = new Vector2(1f, 1f);
-            devStatsText.rectTransform.offsetMin = new Vector2(14f, 4f);
-            devStatsText.rectTransform.offsetMax = new Vector2(-390f, -4f);
-
-            Button rotBtn = InspectionUiFactory.MakeButton("BtnRot", devRT, "ROT",
-                InspectionUiFactory.ColMutedBtn, InspectionUiFactory.ColAmber, 20f, orientation.CycleManualRotation, out _);
-            RectTransform rRT = (RectTransform)rotBtn.transform;
-            rRT.anchorMin = new Vector2(1f, 0.5f); rRT.anchorMax = new Vector2(1f, 0.5f);
-            rRT.pivot = new Vector2(1f, 0.5f);
-            rRT.anchoredPosition = new Vector2(-264f, 0f); rRT.sizeDelta = new Vector2(116f, 64f);
-
-            Button mirBtn = InspectionUiFactory.MakeButton("BtnMir", devRT, "MIR",
-                InspectionUiFactory.ColMutedBtn, InspectionUiFactory.ColCyan, 20f, orientation.ToggleManualMirror, out _);
-            RectTransform mirRT = (RectTransform)mirBtn.transform;
-            mirRT.anchorMin = new Vector2(1f, 0.5f); mirRT.anchorMax = new Vector2(1f, 0.5f);
-            mirRT.pivot = new Vector2(1f, 0.5f);
-            mirRT.anchoredPosition = new Vector2(-138f, 0f); mirRT.sizeDelta = new Vector2(116f, 64f);
-
-            Button rawBtn = InspectionUiFactory.MakeButton("BtnRaw", devRT, "RAW: OFF",
-                InspectionUiFactory.ColMutedBtn, InspectionUiFactory.ColBorder, 19f, ToggleRawDetections, out rawToggleLabel);
-            RectTransform rawRT = (RectTransform)rawBtn.transform;
-            rawRT.anchorMin = new Vector2(1f, 0.5f); rawRT.anchorMax = new Vector2(1f, 0.5f);
-            rawRT.pivot = new Vector2(1f, 0.5f);
-            rawRT.anchoredPosition = new Vector2(-10f, 0f); rawRT.sizeDelta = new Vector2(118f, 64f);
-#endif
-
-            // Bottom dock: checklist rows + hold progress bar + action buttons + disclaimer footer
             RectTransform bottomPanel = InspectionUiFactory.MakeBorderedPanel("PpeBottomDock", ppeHudRoot.transform,
-                InspectionUiFactory.ColBorder, new Color(0.04f, 0.06f, 0.10f, 0.86f), 2f, false);
+                InspectionUiFactory.ColBorder, new Color(0.04f, 0.06f, 0.10f, 0.88f), 2f, false);
             bottomPanel.anchorMin = new Vector2(0f, 0f);
             bottomPanel.anchorMax = new Vector2(1f, 0f);
             bottomPanel.pivot = new Vector2(0.5f, 0f);
-            bottomPanel.offsetMin = new Vector2(16f, 16f);
-            bottomPanel.offsetMax = new Vector2(-16f, 470f);
+            bottomPanel.offsetMin = new Vector2(DockSideMargin, DockBottomMargin);
+            bottomPanel.offsetMax = new Vector2(-DockSideMargin, 382f);
+            bottomDockRT = bottomPanel;
 
-            // Pooled checklist list
             RectTransform checklistRT = InspectionUiFactory.MakeRect("ChecklistRows", bottomPanel);
             checklistRT.anchorMin = new Vector2(0f, 0f);
             checklistRT.anchorMax = new Vector2(1f, 1f);
-            checklistRT.offsetMin = new Vector2(14f, 208f);
-            checklistRT.offsetMax = new Vector2(-14f, -14f);
+            checklistRT.offsetMin = new Vector2(14f, DockRowsBottom);
+            checklistRT.offsetMax = new Vector2(-14f, -DockTopPad);
 
             VerticalLayoutGroup vlg = checklistRT.gameObject.AddComponent<VerticalLayoutGroup>();
-            vlg.spacing = 6f;
+            vlg.spacing = DockRowSpacing;
             vlg.childControlWidth = true;
             vlg.childControlHeight = true;
             vlg.childForceExpandWidth = true;
@@ -899,91 +889,79 @@ namespace CoalMineVR.ArInspection.Ppe
             for (int i = 0; i < MaxChecklistRows; i++)
             {
                 RectTransform rowRT = InspectionUiFactory.MakeBorderedPanel("Row_" + i, checklistRT,
-                    InspectionUiFactory.ColMuted, new Color(0.08f, 0.11f, 0.16f, 0.90f), 2f, false);
+                    InspectionUiFactory.ColBorder, new Color(0.075f, 0.105f, 0.155f, 0.92f), 2f, false);
                 ChecklistRowUi ui = new ChecklistRowUi
                 {
                     root = rowRT.gameObject,
                     border = rowRT.GetComponent<Image>()
                 };
 
-                ui.square = InspectionUiFactory.MakeImage("Sq", rowRT, InspectionUiFactory.ColMuted, false);
-                ui.square.rectTransform.anchorMin = new Vector2(0f, 0.5f);
-                ui.square.rectTransform.anchorMax = new Vector2(0f, 0.5f);
-                ui.square.rectTransform.pivot = new Vector2(0f, 0.5f);
-                ui.square.rectTransform.anchoredPosition = new Vector2(12f, 0f);
-                ui.square.rectTransform.sizeDelta = new Vector2(22f, 22f);
-
-                ui.labelText = InspectionUiFactory.MakeText("Title", rowRT, string.Empty, 22f,
+                ui.labelText = InspectionUiFactory.MakeText("Title", rowRT, string.Empty, 25f,
                     InspectionUiFactory.ColText, TextAlignmentOptions.MidlineLeft, FontStyles.Bold, true);
+                ui.labelText.enableAutoSizing = true;
+                ui.labelText.fontSizeMin = 20f;
+                ui.labelText.fontSizeMax = 25f;
                 ui.labelText.rectTransform.anchorMin = new Vector2(0f, 0f);
                 ui.labelText.rectTransform.anchorMax = new Vector2(1f, 1f);
-                ui.labelText.rectTransform.offsetMin = new Vector2(46f, 2f);
-                ui.labelText.rectTransform.offsetMax = new Vector2(-180f, -2f);
+                ui.labelText.rectTransform.offsetMin = new Vector2(20f, 4f);
+                ui.labelText.rectTransform.offsetMax = new Vector2(-196f, -4f);
 
-                ui.statusText = InspectionUiFactory.MakeText("Status", rowRT, PpeStrings.StatusWaiting, 21f,
-                    InspectionUiFactory.ColMuted, TextAlignmentOptions.MidlineRight, FontStyles.Bold, true);
-                ui.statusText.rectTransform.anchorMin = new Vector2(1f, 0f);
-                ui.statusText.rectTransform.anchorMax = new Vector2(1f, 1f);
-                ui.statusText.rectTransform.offsetMin = new Vector2(-175f, 2f);
-                ui.statusText.rectTransform.offsetMax = new Vector2(-12f, -2f);
+                RectTransform pillRT = InspectionUiFactory.MakeBorderedPanel("StatusPill", rowRT,
+                    InspectionUiFactory.ColBorder, new Color(0.16f, 0.20f, 0.28f, 0.96f), 1.5f, false);
+                pillRT.anchorMin = new Vector2(1f, 0.5f);
+                pillRT.anchorMax = new Vector2(1f, 0.5f);
+                pillRT.pivot = new Vector2(1f, 0.5f);
+                pillRT.anchoredPosition = new Vector2(-14f, 0f);
+                pillRT.sizeDelta = new Vector2(170f, 42f);
+                ui.pill = pillRT.GetComponent<Image>();
+
+                ui.statusText = InspectionUiFactory.MakeText("Status", pillRT, PpeStrings.StatusWaiting, 21f,
+                    InspectionUiFactory.ColMuted, TextAlignmentOptions.Center, FontStyles.Bold, true);
+                ui.statusText.enableAutoSizing = true;
+                ui.statusText.fontSizeMin = 17f;
+                ui.statusText.fontSizeMax = 21f;
+                InspectionUiFactory.Stretch(ui.statusText.rectTransform, 6f);
 
                 ui.root.SetActive(false);
                 checklistRows[i] = ui;
             }
 
-            // Hold progress bar
             RectTransform holdBg = InspectionUiFactory.MakeBorderedPanel("HoldProgress", bottomPanel,
-                InspectionUiFactory.ColGreen, InspectionUiFactory.ColPanel, 2f, false);
+                InspectionUiFactory.ColGreen, new Color(0.12f, 0.17f, 0.24f, 0.90f), 2f, false);
             holdBg.anchorMin = new Vector2(0f, 0f);
             holdBg.anchorMax = new Vector2(1f, 0f);
             holdBg.pivot = new Vector2(0.5f, 0f);
-            holdBg.offsetMin = new Vector2(14f, 182f);
-            holdBg.offsetMax = new Vector2(-14f, 202f);
+            holdBg.offsetMin = new Vector2(16f, DockHoldBottom);
+            holdBg.offsetMax = new Vector2(-16f, DockHoldBottom + DockHoldHeight);
             holdFillImg = InspectionUiFactory.MakeImage("FillBar", holdBg, InspectionUiFactory.ColGreen, false);
             holdFillImg.type = Image.Type.Filled;
             holdFillImg.fillMethod = Image.FillMethod.Horizontal;
             holdFillImg.fillAmount = 0f;
-            InspectionUiFactory.Stretch(holdFillImg.rectTransform, 2f);
+            InspectionUiFactory.Stretch(holdFillImg.rectTransform, 1f);
             holdBarRoot = holdBg.gameObject;
             holdBarRoot.SetActive(false);
 
-            // Buttons row (FINISH, RETRY, BACK >= 120px)
             RectTransform btnRow = InspectionUiFactory.MakeRect("PpeActionRow", bottomPanel);
             btnRow.anchorMin = new Vector2(0f, 0f);
             btnRow.anchorMax = new Vector2(1f, 0f);
             btnRow.pivot = new Vector2(0.5f, 0f);
-            btnRow.offsetMin = new Vector2(14f, 54f);
-            btnRow.offsetMax = new Vector2(-14f, 176f);
+            btnRow.offsetMin = new Vector2(16f, DockActionsBottom);
+            btnRow.offsetMax = new Vector2(-16f, DockActionsBottom + DockActionsHeight);
 
-            HorizontalLayoutGroup bHlg = btnRow.gameObject.AddComponent<HorizontalLayoutGroup>();
-            bHlg.spacing = 10f;
-            bHlg.childControlWidth = true;
-            bHlg.childControlHeight = true;
-            bHlg.childForceExpandWidth = true;
-            bHlg.childForceExpandHeight = true;
-
-            InspectionUiFactory.MakeButton("BtnPpeFinish", btnRow, PpeStrings.BtnFinish,
-                InspectionUiFactory.ColGreenBtn, InspectionUiFactory.ColGreen, 25f, FinishCheckNow, out _);
-            InspectionUiFactory.MakeButton("BtnPpeRetryHud", btnRow, PpeStrings.BtnRetry,
-                InspectionUiFactory.ColCyanBtn, InspectionUiFactory.ColCyan, 25f, RetryCheck, out _);
-            InspectionUiFactory.MakeButton("BtnPpeBackHud", btnRow, PpeStrings.BtnBack,
-                InspectionUiFactory.ColMutedBtn, InspectionUiFactory.ColBorder, 25f, () =>
-                {
-                    StopPpeMode();
-                    onExitToSelector?.Invoke();
-                }, out _);
+            Button finishBtn = InspectionUiFactory.MakeButton("BtnPpeFinish", btnRow, PpeStrings.BtnFinish,
+                InspectionUiFactory.ColGreenBtn, InspectionUiFactory.ColGreen, 28f, FinishCheckNow, out _);
+            InspectionUiFactory.Stretch((RectTransform)finishBtn.transform);
 
             TextMeshProUGUI disc = InspectionUiFactory.MakeText("FooterDisclaimer", bottomPanel, PpeStrings.Disclaimer,
-                20f, InspectionUiFactory.ColAmber, TextAlignmentOptions.Center, FontStyles.Bold, true);
+                16f, InspectionUiFactory.ColMuted, TextAlignmentOptions.Center, FontStyles.Normal, true);
             disc.rectTransform.anchorMin = new Vector2(0f, 0f);
             disc.rectTransform.anchorMax = new Vector2(1f, 0f);
             disc.rectTransform.pivot = new Vector2(0.5f, 0f);
-            disc.rectTransform.offsetMin = new Vector2(12f, 8f);
-            disc.rectTransform.offsetMax = new Vector2(-12f, 48f);
+            disc.rectTransform.offsetMin = new Vector2(12f, DockFooterBottom);
+            disc.rectTransform.offsetMax = new Vector2(-12f, DockFooterBottom + DockFooterHeight);
 
             ppeHudRoot.SetActive(false);
 
-            // Error panel
             Image errDim = InspectionUiFactory.MakeImage("PpeErrorPanel", safeAreaParent, new Color(0f, 0f, 0f, 0.85f), true);
             InspectionUiFactory.Stretch(errDim.rectTransform);
             errorRoot = errDim.gameObject;

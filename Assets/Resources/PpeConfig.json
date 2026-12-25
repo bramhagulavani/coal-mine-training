@@ -2,102 +2,109 @@
   "version": 1,
   "modelResourcePath": "PpeModel/ppe_model",
   "modelInfoResourcePath": "PpeModel/ppe_model_info",
-  "disclaimer": "AI-assisted training aid. It does not replace a supervisor's check.",
-  "minConf": 0.35,
+  "disclaimer": "Training aid only. A supervisor's check is still required.",
+  "minConf": 0.25,
   "nmsIou": 0.45,
   "maxDetections": 50,
-  "personMinConf": 0.4,
-  "personExpandFraction": 0.1,
+  "personMinConf": 0.25,
+  "personExpandFraction": 0.15,
   "windowSize": 10,
-  "confirmCount": 7,
+  "confirmCount": 5,
   "dropCount": 3,
   "holdSeconds": 1.5,
   "timeoutSeconds": 60,
   "maxInferenceFps": 10,
-  "thresholdOverrides": [],
+  "thresholdOverrides": [
+    { "className": "person", "value": 0.25 },
+    { "className": "helmet", "value": 0.25 },
+    { "className": "vest", "value": 0.25 },
+    { "className": "gloves", "value": 0.25 },
+    { "className": "boots", "value": 0.25 },
+    { "className": "glasses", "value": 0.25 }
+  ],
   "ppeTypes": [
     {
       "id": "person",
-      "title": "Person Subject",
+      "title": "Person",
       "positiveClasses": [ "person" ],
       "negativeClasses": [],
       "anchorMin": 0.0,
       "anchorMax": 1.0,
-      "minConf": 0.4
+      "minConf": 0.25
     },
     {
       "id": "helmet",
       "title": "Safety Helmet",
       "positiveClasses": [ "helmet" ],
-      "negativeClasses": [ "no_helmet" ],
+      "negativeClasses": [],
       "anchorMin": 0.0,
-      "anchorMax": 0.3,
-      "minConf": 0.35
+      "anchorMax": 0.34,
+      "minConf": 0.25
     },
     {
       "id": "vest",
       "title": "High-Visibility Vest",
       "positiveClasses": [ "vest" ],
-      "negativeClasses": [ "no_vest" ],
-      "anchorMin": 0.15,
-      "anchorMax": 0.7,
-      "minConf": 0.35
+      "negativeClasses": [],
+      "anchorMin": 0.12,
+      "anchorMax": 0.75,
+      "minConf": 0.25
     },
     {
       "id": "gloves",
       "title": "Safety Gloves",
       "positiveClasses": [ "gloves" ],
-      "negativeClasses": [ "no_gloves" ],
-      "anchorMin": 0.3,
-      "anchorMax": 0.9,
-      "minConf": 0.35
+      "negativeClasses": [],
+      "anchorMin": 0.25,
+      "anchorMax": 0.95,
+      "minConf": 0.25
     },
     {
       "id": "boots",
       "title": "Safety Boots",
       "positiveClasses": [ "boots" ],
-      "negativeClasses": [ "no_boots" ],
-      "anchorMin": 0.75,
+      "negativeClasses": [],
+      "anchorMin": 0.68,
       "anchorMax": 1.0,
-      "minConf": 0.35
+      "minConf": 0.25
     },
     {
       "id": "glasses",
       "title": "Protective Eyewear",
       "positiveClasses": [ "glasses" ],
-      "negativeClasses": [ "no_glasses" ],
+      "negativeClasses": [],
       "anchorMin": 0.0,
-      "anchorMax": 0.3,
-      "minConf": 0.35
+      "anchorMax": 0.36,
+      "minConf": 0.25
     }
   ],
   "profiles": [
     {
       "id": "underground_entry",
-      "title": "Underground entry (example)",
+      "title": "Underground Entry",
       "required": [ "helmet", "vest", "boots" ],
       "advisory": [ "gloves", "glasses" ],
       "bootstrapOnly": false,
       "reviewed": false,
-      "note": "Example profile. Must be confirmed by the mine safety officer."
+      "note": "Helmet, high-visibility vest and safety boots are required."
     },
     {
       "id": "basic",
-      "title": "Basic (example)",
+      "title": "Basic PPE",
       "required": [ "helmet", "vest" ],
       "advisory": [],
       "bootstrapOnly": false,
       "reviewed": false,
-      "note": "Example profile. Must be confirmed by the mine safety officer."
+      "note": "Helmet and high-visibility vest are required."
     },
     {
       "id": "demo_person_only",
-      "title": "Demo Person Check (Bootstrap)",
+      "title": "Demo Person Check",
       "required": [ "person" ],
       "advisory": [],
       "bootstrapOnly": true,
       "reviewed": false,
-      "note": "Example profile for bootstrap YOLO11 COCO verification only. Must be confirmed by the mine safety officer."
+      "note": "Demo check that confirms a person is visible."
     }
   ]
 }

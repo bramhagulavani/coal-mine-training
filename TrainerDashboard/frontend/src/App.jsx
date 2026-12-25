@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import axios from 'axios';
 import {
   ResponsiveContainer,
@@ -31,17 +31,28 @@ import {
   Database,
   FileDown,
   Eye,
+  KeyRound,
+  LogOut,
+  User as UserIcon,
+  ArrowLeftRight,
+  ChevronLeft,
+  ChevronRight,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
 } from 'lucide-react';
 import SessionDetailModal from './components/SessionDetailModal';
-
-// API Base URL - Uses Vite proxy (/api) by default, or points directly to localhost:3000
-// Normalize the API base so a trailing slash in VITE_API_URL does not create "//api" paths.
-// An empty value (or "/") means "same origin", which is what the single-project
-// Vercel deployment uses because the API and dashboard share one URL.
-const RAW_API_URL = import.meta.env.VITE_API_URL;
-const API_BASE_URL = (
-  RAW_API_URL === undefined || RAW_API_URL === null ? 'http://localhost:3000' : RAW_API_URL
-).replace(/\/+$/, '');
+import AuthScreen from './components/AuthScreen';
+import AdminAccessModal from './components/AdminAccessModal';
+import {
+  API_BASE_URL,
+  getStoredToken,
+  getStoredUser,
+  setStoredAuth,
+  clearStoredAuth,
+  applyAuthHeader,
+  authHeaders,
+} from './auth';
 
 const SCENARIO_LABELS = {
   S01_ROOF_GAS_SMOKE: 'S01 Roof / Gas / Smoke',
@@ -151,7 +162,7 @@ const DEMO_SESSIONS = [
   },
 ];
 
-export default function App() {
+function Dashboard({ user, token, onLogout }) {
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -164,6 +175,16 @@ export default function App() {
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(new Date());
   const [selectedSession, setSelectedSession] = useState(null);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [hoveredMode, setHoveredMode] = useState(null);
+  const [isChartDragging, setIsChartDragging] = useState(false);
+  const [chartZoom, setChartZoom] = useState(1);
+  const [chartZoomInput, setChartZoomInput] = useState('100');
+  const chartScrollRef = useRef(null);
+  const chartDragRef = useRef({ active: false, startX: 0, scrollLeft: 0 });
+
+  const isAdmin = user?.role === 'admin';
+  const requestConfig = useMemo(() => ({ headers: authHeaders(token) }), [token]);
 
   // Format nice timestamps for display
   const formatTimestamp = (dateString) => {
@@ -188,13 +209,18 @@ export default function App() {
       let rows = [];
       try {
         const response = await axios.get(`${API_BASE_URL}/api/sessions`, {
+          ...requestConfig,
           params: { limit: 250 },
           timeout: 5000,
         });
         if (response.data && Array.isArray(response.data.data)) rows = response.data.data;
-      } catch {
+      } catch (primaryErr) {
+        if (primaryErr.response?.status === 401) throw primaryErr;
         // Older backends only expose /api/dashboard/results.
-        const legacy = await axios.get(`${API_BASE_URL}/api/dashboard/results`, { timeout: 5000 });
+        const legacy = await axios.get(`${API_BASE_URL}/api/dashboard/results`, {
+          ...requestConfig,
+          timeout: 5000,
+        });
         if (legacy.data && Array.isArray(legacy.data.data)) rows = legacy.data.data;
       }
 
@@ -210,6 +236,10 @@ export default function App() {
       setBackendConnected(true);
       setError(null);
     } catch (err) {
+      if (err.response?.status === 401) {
+        onLogout();
+        return;
+      }
       console.warn('Backend unavailable, falling back to offline demo records:', err.message);
       setBackendConnected(false);
       setError(`Cannot reach backend at ${API_BASE_URL || window.location.origin}. Showing demo training telemetry.`);
@@ -220,7 +250,7 @@ export default function App() {
       setLoading(false);
       setLastUpdated(new Date());
     }
-  }, [isUsingDemo]);
+  }, [isUsingDemo, requestConfig, onLogout]);
 
   // Initial load
   useEffect(() => {
@@ -285,17 +315,26 @@ export default function App() {
   const stats = useMemo(() => {
     const total = processedData.length;
     if (total === 0)
-      return { total: 0, passRate: 0, avgPercentage: 0, vrCount: 0, arCount: 0, passCount: 0 };
+      return { total: 0, totalRuns: 0, passRate: 0, avgPercentage: 0, vrCount: 0, arCount: 0, passCount: 0 };
 
     const completed = attemptData.filter((s) => s.status === 'completed');
     const passCount = completed.filter((s) => s.isPass).length;
     const passRate = completed.length > 0 ? Math.round((passCount / completed.length) * 100) : 0;
     const sumPercentage = completed.reduce((acc, curr) => acc + curr.percentage, 0);
     const avgPercentage = completed.length ? Math.round(sumPercentage / completed.length) : 0;
-    const vrCount = attemptData.filter((s) => s.mode === 'VR').length;
-    const arCount = attemptData.filter((s) => s.mode === 'AR').length;
+    const vrCount = attemptData.filter((s) => String(s.mode || '').toUpperCase() === 'VR').length;
+    const arCount = attemptData.filter((s) => String(s.mode || '').toUpperCase() === 'AR').length;
 
-    return { total, passCount, passRate, avgPercentage, vrCount, arCount, completedCount: completed.length };
+    return {
+      total,
+      totalRuns: attemptData.length,
+      passCount,
+      passRate,
+      avgPercentage,
+      vrCount,
+      arCount,
+      completedCount: completed.length,
+    };
   }, [processedData, attemptData]);
 
   // Every scenario code present in the current data set (for the filter dropdown).
@@ -329,19 +368,23 @@ export default function App() {
     });
   }, [processedData, searchQuery, modeFilter, scenarioFilter, statusFilter]);
 
-  // Chart data: Chronological progression (oldest to newest for visual timeline)
+  // Chart data: Chronological progression (oldest to newest for visual timeline).
+  // Includes in-progress runs so a newly logged session shows up immediately.
   const timelineChartData = useMemo(() => {
-    return attemptData.filter((attempt) => attempt.status === 'completed')
+    return attemptData
+      .filter((attempt) => attempt.status === 'completed' || attempt.status === 'in_progress')
       .sort((a, b) => new Date(a.startedAt || a.timestamp) - new Date(b.startedAt || b.timestamp))
       .map((item, index) => ({
         index: index + 1,
         traineeId: item.traineeId,
-        percentage: item.percentage,
+        percentage: Number(item.percentage) || 0,
         score: item.score,
         total: item.totalAnswered,
         mode: item.mode,
-        label: `${item.traineeId} (${item.shortTime})`,
+        label: item.traineeId,
         isPass: item.isPass,
+        isInProgress: item.status === 'in_progress',
+        timestamp: item.startedAt || item.timestamp || item.completedAt,
       }));
   }, [attemptData]);
 
@@ -353,53 +396,122 @@ export default function App() {
     ].filter((item) => item.value > 0);
   }, [stats]);
 
+  // Timeline chart width: give every bar + trainee ID enough horizontal room.
+  const CHART_MIN_ZOOM_PCT = 20;
+  const CHART_MAX_ZOOM_PCT = 200;
+  const CHART_ZOOM_STEP_PCT = 10;
+  const timelineMinWidth = Math.max(
+    320,
+    Math.round(timelineChartData.length * 52 * chartZoom)
+  );
+  const timelineBarSize = Math.min(72, Math.max(5, Math.round(30 * chartZoom)));
+
+  const setZoomPercent = (rawPct) => {
+    const numeric = Number(rawPct);
+    if (!Number.isFinite(numeric)) return;
+    const clamped = Math.min(CHART_MAX_ZOOM_PCT, Math.max(CHART_MIN_ZOOM_PCT, Math.round(numeric)));
+    setChartZoom(clamped / 100);
+    setChartZoomInput(String(clamped));
+  };
+
+  const zoomChart = (deltaPct) => {
+    setZoomPercent(chartZoom * 100 + deltaPct);
+  };
+
+  const handleZoomInputChange = (event) => {
+    const value = event.target.value.replace(/[^\d]/g, '').slice(0, 3);
+    setChartZoomInput(value);
+    const numeric = Number(value);
+    if (value !== '' && numeric >= CHART_MIN_ZOOM_PCT && numeric <= CHART_MAX_ZOOM_PCT) {
+      setChartZoom(numeric / 100);
+    }
+  };
+
+  const commitZoomInput = () => {
+    const numeric = Number(chartZoomInput);
+    if (chartZoomInput === '' || !Number.isFinite(numeric)) {
+      setChartZoomInput(String(Math.round(chartZoom * 100)));
+      return;
+    }
+    setZoomPercent(numeric);
+  };
+
+  // Drag-to-scroll handlers so the wide chart can be explored with the mouse.
+  const handleChartMouseDown = (event) => {
+    if (event.button !== 0) return;
+    const el = chartScrollRef.current;
+    if (!el) return;
+    chartDragRef.current = { active: true, startX: event.pageX, scrollLeft: el.scrollLeft };
+    setIsChartDragging(true);
+  };
+
+  const handleChartMouseMove = (event) => {
+    const drag = chartDragRef.current;
+    const el = chartScrollRef.current;
+    if (!drag.active || !el) return;
+    event.preventDefault();
+    el.scrollLeft = drag.scrollLeft - (event.pageX - drag.startX);
+  };
+
+  const stopChartDrag = () => {
+    chartDragRef.current.active = false;
+    setIsChartDragging(false);
+  };
+
+  const scrollChartBy = (direction) => {
+    const el = chartScrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: direction * Math.max(280, el.clientWidth * 0.75), behavior: 'smooth' });
+  };
+
+  const hoveredModePct =
+    hoveredMode && stats.totalRuns > 0 ? Math.round((hoveredMode.value / stats.totalRuns) * 100) : 0;
+
   return (
     <div className="min-h-screen bg-[#090b10] text-slate-100 flex flex-col font-sans selection:bg-[#FFD966] selection:text-black">
       {/* Top Industrial Hazard Accent Line */}
       <div className="h-2 w-full hazard-stripes border-b border-[#232b3d] shadow-[0_2px_10px_rgba(255,217,102,0.15)]" />
 
       {/* Main Container */}
-      <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
+      <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-15 py-10 space-y-8 flex-1">
         
         {/* ========================================================= */}
         {/* SECTION 1: HEADER */}
         {/* ========================================================= */}
-        <header className="bg-[#121622] border border-[#232b3d] rounded-xl p-5 shadow-2xl relative overflow-hidden">
+        <header className="bg-[#121622] border border-[#232b3d] rounded-xl px-5 py-6 min-h-[120px] flex flex-col justify-center shadow-2xl relative overflow-hidden">
           {/* Subtle industrial background glow */}
           <div className="absolute top-0 right-0 -mt-10 -mr-10 w-64 h-64 bg-[#FFD966]/5 rounded-full blur-3xl pointer-events-none" />
 
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex flex-col min-[1500px]:flex-row min-[1500px]:items-center justify-between gap-3">
             {/* Title & Brand */}
-            <div className="flex items-center space-x-4">
-              <div className="p-3 bg-[#1a2030] border border-[#FFD966]/40 rounded-lg shadow-inner text-[#FFD966] flex items-center justify-center">
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="p-2 bg-[#1a2030] border border-[#FFD966]/40 rounded-lg shadow-inner text-[#FFD966] flex items-center justify-center shrink-0">
                 <HardHat className="w-8 h-8 stroke-[2.2]" />
               </div>
-              <div>
-                <div className="flex items-center space-x-3">
-                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-wide uppercase font-mono text-slate-50 flex items-center gap-2">
-                    <span>CoalMineVR</span>
-                    <span className="text-slate-500 font-light">/</span>
-                    <span className="text-[#FFD966] glow-yellow">Trainer Dashboard</span>
-                  </h1>
-                </div>
-                <p className="text-xs sm:text-sm text-slate-400 font-mono tracking-wider mt-0.5 flex items-center gap-2">
-                  <span className="inline-block w-2 h-2 rounded-full bg-[#4ADE80] animate-pulse" />
-                  HAZARD AVOIDANCE & MINE RESCUE SAFETY TELEMETRY SYSTEM
+              <div className="min-w-0">
+                <h1 className="text-lg sm:text-xl lg:text-2xl font-extrabold uppercase font-display text-slate-50 flex items-center gap-1.5 whitespace-nowrap leading-none">
+                  <span>CoalMineVR</span>
+                  <span className="text-slate-500 font-light">/</span>
+                  <span className="text-[#FFD966] glow-yellow">Trainer Dashboard</span>
+                </h1>
+                <p className="text-[10px] sm:text-[11px] xl:text-xs text-slate-380 font-mono tracking-normal sm:tracking-wider mt-2.5 flex items-center gap-2 sm:whitespace-nowrap leading-none">
+                  <span className="inline-block w-2 h-2 rounded-full bg-[#4ADE80] animate-pulse shrink-0" />
+                  HAZARD AVOIDANCE & MINE RESCUE SKILL ASSESSMENT SYSTEM
                 </p>
               </div>
             </div>
 
             {/* Server Connectivity, Time & Refresh Controls */}
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap min-[1500px]:flex-nowrap items-center gap-1.5">
               {/* Backend Status Badge */}
               <div
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-mono border ${
+                className={`flex items-center gap-1.5 px-2 h-9 rounded-md text-[10px] font-mono border whitespace-nowrap shrink-0 leading-none ${
                   backendConnected
                     ? 'bg-[#4ADE80]/10 border-[#4ADE80]/40 text-[#4ADE80]'
                     : 'bg-[#FFD966]/10 border-[#FFD966]/40 text-[#FFD966]'
                 }`}
               >
-                <Database className="w-3.5 h-3.5" />
+                <Database className="w-4 h-4 shrink-0" />
                 <span>
                   {backendConnected
                     ? API_BASE_URL
@@ -413,14 +525,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setAutoRefresh(!autoRefresh)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-mono font-medium border transition-colors ${
+                className={`flex items-center gap-1.5 px-2.5 h-9 rounded-md text-[11px] font-mono font-medium border whitespace-nowrap shrink-0 transition-colors ${
                   autoRefresh
                     ? 'bg-[#38BDF8]/20 border-[#38BDF8] text-[#38BDF8]'
                     : 'bg-[#181d2a] border-[#2b3548] text-slate-400 hover:text-slate-200'
                 }`}
                 title="Toggle automatic polling every 5s"
               >
-                <Activity className={`w-3.5 h-3.5 ${autoRefresh ? 'animate-spin' : ''}`} />
+                <Activity className={`w-4 h-4 shrink-0 ${autoRefresh ? 'animate-spin' : ''}`} />
                 <span>LIVE SYNC: {autoRefresh ? 'ON (5s)' : 'OFF'}</span>
               </button>
 
@@ -429,11 +541,59 @@ export default function App() {
                 type="button"
                 onClick={() => fetchSessions()}
                 disabled={loading}
-                className="flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-mono font-semibold bg-[#FFD966] hover:bg-[#ffe38a] text-black transition-all shadow-md active:scale-95 disabled:opacity-50"
+                className="flex items-center gap-1.5 px-2.5 h-9 rounded-md text-[11px] font-mono font-semibold bg-[#FFD966] hover:bg-[#ffe38a] text-black whitespace-nowrap shrink-0 transition-all shadow-md active:scale-95 disabled:opacity-50"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                <RefreshCw className={`w-4 h-4 shrink-0 ${loading ? 'animate-spin' : ''}`} />
                 <span>REFRESH</span>
               </button>
+
+              {/* Admin Access Token Console */}
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setAdminOpen(true)}
+                  className="flex items-center gap-1.5 px-2.5 h-9 rounded-md text-[11px] font-mono font-semibold bg-[#181d2a] border border-[#FFD966]/50 text-[#FFD966] hover:bg-[#FFD966]/10 hover:border-[#FFD966] whitespace-nowrap shrink-0 transition-all shadow-md active:scale-95"
+                  title="Generate access tokens and manage users"
+                >
+                  <KeyRound className="w-4 h-4 shrink-0" />
+                  <span>ACCESS TOKENS</span>
+                </button>
+              )}
+
+              {/* Signed-in User + Logout */}
+              <div className="flex items-center gap-2 pl-2 border-l border-[#232b3d] shrink-0">
+                <div className="flex items-center gap-2 min-w-0" title={user?.name || user?.email}>
+                  <span className="w-8 h-8 rounded-md bg-[#1a2233] border border-[#31405c] shadow-inner flex items-center justify-center text-[#FFD966] shrink-0">
+                    <UserIcon className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 hidden sm:flex flex-col justify-center">
+                    <div className="text-[11px] font-mono font-semibold text-slate-100 truncate max-w-[130px] leading-[14px]">
+                      {user?.name || user?.email}
+                    </div>
+                    <div className="text-[9px] font-mono uppercase tracking-wider flex items-center gap-1 leading-[12px] mt-0.5">
+                      <span
+                        className={`inline-block w-1.5 h-1.5 rounded-full ${
+                          isAdmin
+                            ? 'bg-[#FFD966] shadow-[0_0_6px_rgba(255,217,102,0.8)]'
+                            : 'bg-[#38BDF8] shadow-[0_0_6px_rgba(56,189,248,0.8)]'
+                        }`}
+                      />
+                      <span className={isAdmin ? 'text-[#FFD966]' : 'text-[#38BDF8]'}>
+                        {isAdmin ? 'ADMIN' : 'TRAINER'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  className="flex items-center gap-1.5 px-2.5 h-9 rounded-md text-[11px] font-mono font-semibold bg-[#181d2a] border border-[#2b3548] text-slate-300 hover:text-[#F87171] hover:border-red-700/60 hover:bg-red-950/20 whitespace-nowrap shrink-0 transition-colors"
+                  title="Sign out of the dashboard"
+                >
+                  <LogOut className="w-4 h-4 shrink-0" />
+                  <span>LOGOUT</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -454,7 +614,7 @@ export default function App() {
         {/* ========================================================= */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {/* Card 1: Total Sessions */}
-          <div className="bg-[#121622] border border-[#232b3d] p-4 rounded-xl shadow-lg relative overflow-hidden group hover:border-[#384661] transition-all">
+          <div className="bg-[#121622] border border-[#232b3d] p-4 rounded-xl shadow-lg relative overflow-hidden group hover:border-[#FFD966]/50 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_rgba(255,217,102,0.08)] transition-all duration-200">
             <div className="flex items-center justify-between text-slate-400 mb-1">
               <span className="text-xs uppercase font-mono tracking-wider">Total Sessions</span>
               <Layers className="w-4 h-4 text-slate-400 group-hover:text-[#FFD966] transition-colors" />
@@ -464,7 +624,7 @@ export default function App() {
           </div>
 
           {/* Card 2: Average Score */}
-          <div className="bg-[#121622] border border-[#232b3d] p-4 rounded-xl shadow-lg relative overflow-hidden group hover:border-[#384661] transition-all">
+          <div className="bg-[#121622] border border-[#232b3d] p-4 rounded-xl shadow-lg relative overflow-hidden group hover:border-[#FFD966]/50 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_rgba(255,217,102,0.08)] transition-all duration-200">
             <div className="flex items-center justify-between text-slate-400 mb-1">
               <span className="text-xs uppercase font-mono tracking-wider">Average Score</span>
               <Activity className="w-4 h-4 text-[#FFD966]" />
@@ -476,7 +636,7 @@ export default function App() {
           </div>
 
           {/* Card 3: Safety Compliance / Pass Rate */}
-          <div className="bg-[#121622] border border-[#232b3d] p-4 rounded-xl shadow-lg relative overflow-hidden group hover:border-[#384661] transition-all">
+          <div className="bg-[#121622] border border-[#232b3d] p-4 rounded-xl shadow-lg relative overflow-hidden group hover:border-[#FFD966]/50 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_rgba(255,217,102,0.08)] transition-all duration-200">
             <div className="flex items-center justify-between text-slate-400 mb-1">
               <span className="text-xs uppercase font-mono tracking-wider">Pass Rate</span>
               <ShieldCheck className="w-4 h-4 text-[#4ADE80]" />
@@ -490,7 +650,7 @@ export default function App() {
           </div>
 
           {/* Card 4: Hardware / Mode Split */}
-          <div className="bg-[#121622] border border-[#232b3d] p-4 rounded-xl shadow-lg relative overflow-hidden group hover:border-[#384661] transition-all">
+          <div className="bg-[#121622] border border-[#232b3d] p-4 rounded-xl shadow-lg relative overflow-hidden group hover:border-[#FFD966]/50 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_rgba(255,217,102,0.08)] transition-all duration-200">
             <div className="flex items-center justify-between text-slate-400 mb-1">
               <span className="text-xs uppercase font-mono tracking-wider">Hardware Split</span>
               <Glasses className="w-4 h-4 text-cyan-400" />
@@ -500,7 +660,7 @@ export default function App() {
               <span className="text-slate-600">|</span>
               <span className="text-[#FFD966]">AR: {stats.arCount}</span>
             </div>
-            <div className="text-[11px] text-slate-400 font-mono mt-1">Headset vs Tablet field tests</div>
+            <div className="text-[11px] text-slate-400 font-mono mt-1">Headset vs tablet drill runs</div>
           </div>
         </div>
 
@@ -514,7 +674,7 @@ export default function App() {
               <div>
                 <h2 className="text-lg font-bold font-mono text-slate-100 flex items-center gap-2">
                   <Activity className="w-4 h-4 text-[#FFD966]" />
-                  <span>TRAINEE SCORE PERFORMANCE TIMELINE</span>
+                  <span>TRAINEE SCORE PERFORMANCE</span>
                 </h2>
                 <p className="text-xs text-slate-400 font-mono">
                   Scores by completed scenario attempt
@@ -531,21 +691,116 @@ export default function App() {
                   <span className="w-2.5 h-2.5 rounded-sm bg-[#F87171]" />
                   Failed
                 </span>
+                <span className="flex items-center gap-1.5 text-slate-300">
+                  <span className="w-2.5 h-2.5 rounded-sm bg-[#38BDF8]" />
+                  In Progress
+                </span>
               </div>
             </div>
 
-            {/* Recharts Performance Chart */}
-            <div className="h-64 sm:h-72 w-full">
+            {/* Chart scroll & zoom helpers */}
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+              <span className="text-[10px] font-mono text-slate-500 flex items-center gap-1.5">
+                <ArrowLeftRight className="w-3.5 h-3.5 text-slate-500" />
+                Scroll or drag the chart to explore all trainees
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => scrollChartBy(-1)}
+                  className="w-7 h-7 rounded border border-[#2b3548] bg-[#181d2a] text-slate-300 hover:text-[#FFD966] hover:border-[#FFD966]/60 flex items-center justify-center transition-colors"
+                  title="Scroll chart left"
+                  aria-label="Scroll chart left"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollChartBy(1)}
+                  className="w-7 h-7 rounded border border-[#2b3548] bg-[#181d2a] text-slate-300 hover:text-[#FFD966] hover:border-[#FFD966]/60 flex items-center justify-center transition-colors"
+                  title="Scroll chart right"
+                  aria-label="Scroll chart right"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+
+                <span className="w-px h-5 bg-[#2b3548] mx-1" />
+
+                <button
+                  type="button"
+                  onClick={() => zoomChart(-CHART_ZOOM_STEP_PCT)}
+                  disabled={chartZoom * 100 <= CHART_MIN_ZOOM_PCT}
+                  className="w-7 h-7 rounded border border-[#2b3548] bg-[#181d2a] text-slate-300 hover:text-[#38BDF8] hover:border-[#38BDF8]/60 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-colors"
+                  title="Zoom out chart (min 20%)"
+                  aria-label="Zoom out chart"
+                >
+                  <ZoomOut className="w-4 h-4" />
+                </button>
+                <div
+                  className="flex items-center h-7 rounded border border-[#2b3548] bg-[#181d2a] focus-within:border-[#38BDF8] transition-colors"
+                  title="Enter chart zoom percentage (20–200%)"
+                >
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={chartZoomInput}
+                    onChange={handleZoomInputChange}
+                    onBlur={commitZoomInput}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') event.currentTarget.blur();
+                    }}
+                    aria-label="Chart zoom percentage"
+                    className="w-10 h-full bg-transparent text-center text-[10px] font-mono text-slate-100 focus:outline-none"
+                  />
+                  <span className="pr-1.5 text-[10px] font-mono text-slate-400">%</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => zoomChart(CHART_ZOOM_STEP_PCT)}
+                  disabled={chartZoom * 100 >= CHART_MAX_ZOOM_PCT}
+                  className="w-7 h-7 rounded border border-[#2b3548] bg-[#181d2a] text-slate-300 hover:text-[#38BDF8] hover:border-[#38BDF8]/60 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-colors"
+                  title="Zoom in chart (max 200%)"
+                  aria-label="Zoom in chart"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoomPercent(100)}
+                  disabled={Math.round(chartZoom * 100) === 100}
+                  className="w-7 h-7 rounded border border-[#2b3548] bg-[#181d2a] text-slate-300 hover:text-[#FFD966] hover:border-[#FFD966]/60 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-colors"
+                  title="Reset zoom (100%)"
+                  aria-label="Reset chart zoom"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Recharts Performance Chart (horizontally scrollable / draggable) */}
+            <div
+              ref={chartScrollRef}
+              onMouseDown={handleChartMouseDown}
+              onMouseMove={handleChartMouseMove}
+              onMouseUp={stopChartDrag}
+              onMouseLeave={stopChartDrag}
+              className={`w-full overflow-x-auto overflow-y-hidden pb-2 select-none ${
+                isChartDragging ? 'cursor-grabbing' : 'cursor-grab'
+              }`}
+            >
+              <div style={{ width: `${timelineMinWidth}px`, minWidth: '100%' }} className="h-72 sm:h-80">
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={timelineChartData} margin={{ top: 10, right: 10, left: -20, bottom: 20 }}>
+                <ComposedChart data={timelineChartData} margin={{ top: 10, right: 16, left: -12, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1f2736" vertical={false} />
                   <XAxis
                     dataKey="label"
+                    height={62}
                     stroke="#64748b"
-                    tick={{ fill: '#94a3b8', fontSize: 11, fontFamily: 'monospace' }}
-                    angle={-20}
+                    tick={{ fill: '#94a3b8', fontSize: 10, fontFamily: 'monospace' }}
+                    angle={-35}
                     textAnchor="end"
                     interval={0}
+                    tickMargin={8}
                   />
                   <YAxis
                     domain={[0, 100]}
@@ -554,6 +809,7 @@ export default function App() {
                     tickFormatter={(val) => `${val}%`}
                   />
                   <Tooltip
+                    cursor={{ fill: 'rgba(255,217,102,0.06)', stroke: 'rgba(255,217,102,0.25)' }}
                     content={({ active, payload }) => {
                       if (!active || !payload || !payload.length) return null;
                       const data = payload[0].payload;
@@ -565,11 +821,24 @@ export default function App() {
                               {data.mode}
                             </span>
                           </div>
+                          <div className="text-slate-400">
+                            Time: <span className="text-slate-200">{formatTimestamp(data.timestamp)}</span>
+                          </div>
                           <div className="text-slate-300">
                             Score: <span className="font-bold text-white">{data.score} / {data.total}</span> ({data.percentage}%)
                           </div>
-                          <div className={data.isPass ? 'text-[#4ADE80] font-semibold' : 'text-[#F87171] font-semibold'}>
-                            Status: {data.isPass ? '✓ PASSED SAFETY' : '⚠ NEEDS RETRAINING'}
+                          <div
+                            className={
+                              data.isInProgress
+                                ? 'text-[#38BDF8] font-semibold'
+                                : data.isPass
+                                  ? 'text-[#4ADE80] font-semibold'
+                                  : 'text-[#F87171] font-semibold'
+                            }
+                          >
+                            {data.isInProgress
+                              ? 'Status: ◌ IN PROGRESS'
+                              : `Status: ${data.isPass ? '✓ PASSED SAFETY' : '⚠ NEEDS RETRAINING'}`}
                           </div>
                         </div>
                       );
@@ -589,11 +858,11 @@ export default function App() {
                       fontFamily: 'monospace',
                     }}
                   />
-                  <Bar dataKey="percentage" radius={[4, 4, 0, 0]} maxBarSize={45}>
+                  <Bar dataKey="percentage" radius={[4, 4, 0, 0]} maxBarSize={timelineBarSize} activeBar={{ fillOpacity: 1 }}>
                     {timelineChartData.map((entry, index) => (
                       <Cell
                         key={`cell-${index}`}
-                        fill={entry.isPass ? '#4ADE80' : '#F87171'}
+                        fill={entry.isInProgress ? '#38BDF8' : entry.isPass ? '#4ADE80' : '#F87171'}
                         fillOpacity={0.85}
                       />
                     ))}
@@ -604,9 +873,11 @@ export default function App() {
                     stroke="#FFD966"
                     strokeWidth={2}
                     dot={{ fill: '#FFD966', r: 3 }}
+                    activeDot={{ r: 5, fill: '#FFD966', stroke: '#090b10', strokeWidth: 2 }}
                   />
                 </ComposedChart>
               </ResponsiveContainer>
+              </div>
             </div>
           </div>
 
@@ -618,7 +889,7 @@ export default function App() {
                 <span>AR VS VR DEPLOYMENT RATIO</span>
               </h2>
               <p className="text-xs text-slate-400 font-mono">
-                Distribution of immersive headset vs mobile AR sessions
+                Distribution of immersive headset vs mobile AR drill runs
               </p>
             </div>
 
@@ -633,6 +904,8 @@ export default function App() {
                     outerRadius={80}
                     paddingAngle={6}
                     dataKey="value"
+                    onMouseEnter={(_, index) => setHoveredMode(modeChartData[index] || null)}
+                    onMouseLeave={() => setHoveredMode(null)}
                   >
                     {modeChartData.map((entry, index) => (
                       <Cell key={`slice-${index}`} fill={entry.color} stroke="#121622" strokeWidth={2} />
@@ -645,7 +918,7 @@ export default function App() {
                       return (
                         <div className="bg-[#0b0e14] border border-[#3b475e] p-2 rounded shadow font-mono text-xs">
                           <span style={{ color: d.payload.color }}>{d.name}: </span>
-                          <span className="font-bold text-white">{d.value} sessions</span>
+                          <span className="font-bold text-white">{d.value} runs</span>
                         </div>
                       );
                     }}
@@ -658,23 +931,67 @@ export default function App() {
                 </PieChart>
               </ResponsiveContainer>
 
-              {/* Total count badge inside donut */}
+              {/* Total count / hovered slice badge inside donut */}
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none pb-6">
-                <span className="text-2xl font-black font-mono text-slate-100">{stats.total}</span>
-                <span className="text-[10px] font-mono text-slate-400 uppercase">Total</span>
+                {hoveredMode ? (
+                  <>
+                    <span className="text-2xl font-black font-mono" style={{ color: hoveredMode.color }}>
+                      {hoveredMode.value}
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-200 uppercase tracking-wider text-center leading-tight">
+                      {hoveredMode.name}
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">{hoveredModePct}% of runs</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-2xl font-black font-mono text-slate-100">{stats.totalRuns}</span>
+                    <span className="text-[10px] font-mono text-slate-400 uppercase">Total Runs</span>
+                  </>
+                )}
               </div>
             </div>
 
-            {/* Quick breakdown footer */}
+            {/* Quick breakdown footer (hover to inspect, click to filter log) */}
             <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#232b3d] text-center font-mono text-xs">
-              <div className="bg-[#181d2a] p-2 rounded border border-[#2b3548]">
+              <button
+                type="button"
+                onMouseEnter={() =>
+                  setHoveredMode({ name: 'VR Training', value: stats.vrCount, color: '#38BDF8' })
+                }
+                onMouseLeave={() => setHoveredMode(null)}
+                onClick={() => setModeFilter((prev) => (prev === 'VR' ? 'ALL' : 'VR'))}
+                title="Hover to inspect VR share — click to filter the log by VR"
+                className={`bg-[#181d2a] p-2 rounded border transition-all cursor-pointer ${
+                  modeFilter === 'VR'
+                    ? 'border-[#38BDF8] ring-1 ring-[#38BDF8]/40'
+                    : 'border-[#2b3548] hover:border-[#38BDF8]/70'
+                }`}
+              >
                 <div className="text-cyan-400 font-bold">VR IMMERSIVE</div>
-                <div className="text-slate-300">{stats.vrCount} ({stats.total > 0 ? Math.round((stats.vrCount / stats.total) * 100) : 0}%)</div>
-              </div>
-              <div className="bg-[#181d2a] p-2 rounded border border-[#2b3548]">
+                <div className="text-slate-300">
+                  {stats.vrCount} ({stats.totalRuns > 0 ? Math.round((stats.vrCount / stats.totalRuns) * 100) : 0}%)
+                </div>
+              </button>
+              <button
+                type="button"
+                onMouseEnter={() =>
+                  setHoveredMode({ name: 'AR Training', value: stats.arCount, color: '#FFD966' })
+                }
+                onMouseLeave={() => setHoveredMode(null)}
+                onClick={() => setModeFilter((prev) => (prev === 'AR' ? 'ALL' : 'AR'))}
+                title="Hover to inspect AR share — click to filter the log by AR"
+                className={`bg-[#181d2a] p-2 rounded border transition-all cursor-pointer ${
+                  modeFilter === 'AR'
+                    ? 'border-[#FFD966] ring-1 ring-[#FFD966]/40'
+                    : 'border-[#2b3548] hover:border-[#FFD966]/70'
+                }`}
+              >
                 <div className="text-[#FFD966] font-bold">AR FIELD TEST</div>
-                <div className="text-slate-300">{stats.arCount} ({stats.total > 0 ? Math.round((stats.arCount / stats.total) * 100) : 0}%)</div>
-              </div>
+                <div className="text-slate-300">
+                  {stats.arCount} ({stats.totalRuns > 0 ? Math.round((stats.arCount / stats.totalRuns) * 100) : 0}%)
+                </div>
+              </button>
             </div>
           </div>
         </div>
@@ -939,7 +1256,7 @@ export default function App() {
                               <Eye className="w-3.5 h-3.5" />
                             </button>
                             <a
-                              href={`${API_BASE_URL}/api/sessions/${encodeURIComponent(rowKey)}/report.pdf`}
+                              href={`${API_BASE_URL}/api/sessions/${encodeURIComponent(rowKey)}/report.pdf?token=${encodeURIComponent(token)}`}
                               target="_blank"
                               rel="noreferrer"
                               onClick={(e) => e.stopPropagation()}
@@ -1002,13 +1319,23 @@ export default function App() {
         <SessionDetailModal
           session={selectedSession}
           apiBaseUrl={API_BASE_URL}
+          authToken={token}
           onClose={() => setSelectedSession(null)}
+        />
+      )}
+
+      {adminOpen && isAdmin && (
+        <AdminAccessModal
+          apiBaseUrl={API_BASE_URL}
+          token={token}
+          user={user}
+          onClose={() => setAdminOpen(false)}
         />
       )}
 
       {/* Industrial Footer */}
       <footer className="mt-8 border-t border-[#1e2638] bg-[#0c0f16] py-4 text-center text-xs font-mono text-slate-500">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+        <div className="max-w-[1600px] mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-[#FFD966]" />
             <span>CoalMineVR Telemetry Engine • Android VR/AR Client Sync</span>
@@ -1018,4 +1345,87 @@ export default function App() {
       </footer>
     </div>
   );
+}
+
+export default function App() {
+  const [authToken, setAuthToken] = useState(() => getStoredToken());
+  const [user, setUser] = useState(() => getStoredUser());
+  const [checkingAuth, setCheckingAuth] = useState(() => Boolean(getStoredToken()));
+
+  useEffect(() => {
+    applyAuthHeader(authToken);
+  }, [authToken]);
+
+  const handleAuthenticated = useCallback((token, nextUser) => {
+    setStoredAuth(token, nextUser);
+    applyAuthHeader(token);
+    setAuthToken(token);
+    setUser(nextUser);
+  }, []);
+
+  const handleLogout = useCallback(() => {
+    clearStoredAuth();
+    applyAuthHeader(null);
+    setAuthToken('');
+    setUser(null);
+  }, []);
+
+  // Validate any persisted session against the backend before showing the dashboard.
+  useEffect(() => {
+    let cancelled = false;
+    const storedToken = getStoredToken();
+    if (!storedToken) return undefined;
+
+    (async () => {
+      try {
+        const res = await axios.get(`${API_BASE_URL}/api/auth/me`, {
+          headers: authHeaders(storedToken),
+          timeout: 8000,
+        });
+        if (cancelled) return;
+        if (res.data?.user) {
+          setUser(res.data.user);
+          setStoredAuth(storedToken, res.data.user);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        if (err.response?.status === 401) {
+          clearStoredAuth();
+          applyAuthHeader(null);
+          setAuthToken('');
+          setUser(null);
+        }
+        // On network errors keep the persisted session so offline fallback still opens.
+      } finally {
+        if (!cancelled) setCheckingAuth(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (checkingAuth) {
+    return (
+      <div className="min-h-screen bg-[#090b10] text-slate-100 flex flex-col font-sans selection:bg-[#FFD966] selection:text-black">
+        <div className="h-2 w-full hazard-stripes border-b border-[#232b3d]" />
+        <div className="flex-1 flex flex-col items-center justify-center gap-4">
+          <div className="p-3 bg-[#1a2030] border border-[#FFD966]/40 rounded-xl text-[#FFD966]">
+            <HardHat className="w-9 h-9 stroke-[2.2]" />
+          </div>
+          <div className="flex items-center gap-2 text-xs font-mono text-slate-400 tracking-widest">
+            <RefreshCw className="w-4 h-4 animate-spin text-[#FFD966]" />
+            VERIFYING SESSION...
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authToken || !user) {
+    return <AuthScreen apiBaseUrl={API_BASE_URL} onAuthenticated={handleAuthenticated} />;
+  }
+
+  return <Dashboard user={user} token={authToken} onLogout={handleLogout} />;
 }

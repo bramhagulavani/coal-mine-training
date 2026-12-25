@@ -69,7 +69,7 @@ function formatDate(value) {
   }).format(d);
 }
 
-export default function SessionDetailModal({ session, apiBaseUrl, onClose }) {
+export default function SessionDetailModal({ session, apiBaseUrl, authToken, onClose }) {
   const [detail, setDetail] = useState(session);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(null);
@@ -84,6 +84,7 @@ export default function SessionDetailModal({ session, apiBaseUrl, onClose }) {
       setLoading(true);
       try {
         const res = await axios.get(`${apiBaseUrl}/api/sessions/${encodeURIComponent(identifier)}`, {
+          headers: authToken ? { Authorization: `Bearer ${authToken}` } : undefined,
           timeout: 6000,
         });
         if (!cancelled && res.data?.data) setDetail(res.data.data);
@@ -98,7 +99,7 @@ export default function SessionDetailModal({ session, apiBaseUrl, onClose }) {
     return () => {
       cancelled = true;
     };
-  }, [identifier, apiBaseUrl]);
+  }, [identifier, apiBaseUrl, authToken]);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -139,7 +140,9 @@ export default function SessionDetailModal({ session, apiBaseUrl, onClose }) {
     };
   }, [detail]);
 
-  const reportUrl = `${apiBaseUrl}/api/sessions/${encodeURIComponent(identifier)}/report.pdf`;
+  const reportUrl = `${apiBaseUrl}/api/sessions/${encodeURIComponent(identifier)}/report.pdf${
+    authToken ? `?token=${encodeURIComponent(authToken)}` : ''
+  }`;
 
   return (
     <div

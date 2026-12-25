@@ -5,13 +5,11 @@ using UnityEngine;
 
 namespace CoalMineVR.ArInspection.Ppe
 {
-    /// <summary>
-    /// Isolates ALL Unity.InferenceEngine (Sentis) calls: ModelAsset loading, Worker creation (GPUCompute -> CPU),
-    /// single-in-flight async readback, output shape validation, timing stats, and disposal.
-    /// </summary>
+    /// <summary>Isolates Unity.InferenceEngine model loading, worker execution, readback, and disposal.</summary>
     public sealed class PpeInferenceRunner : IDisposable
     {
         private const int MaxConsecutiveFailures = 3;
+        private const float MaxInFlightSeconds = 3.0f;
 
         private Model runtimeModel;
         private Worker worker;
@@ -26,8 +24,6 @@ namespace CoalMineVR.ArInspection.Ppe
         private bool inFlight;
         private float scheduleStartRealtime;
         private BackendType activeBackend = BackendType.GPUCompute;
-        private bool cpuFallbackTriggered;
-        private bool notifiedCpuFallback;
         private int consecutiveFailures;
         private double totalMs;
         private int completedRuns;
@@ -54,13 +50,6 @@ namespace CoalMineVR.ArInspection.Ppe
             }
         }
 
-        public bool ConsumeCpuFallbackToastFlag()
-        {
-            if (!cpuFallbackTriggered || notifiedCpuFallback) return false;
-            notifiedCpuFallback = true;
-            return true;
-        }
-
         public bool Initialize(string modelResourcePath, int modelInputSize, int classCount, bool preferGpu = true)
         {
             Dispose();
@@ -69,8 +58,6 @@ namespace CoalMineVR.ArInspection.Ppe
             consecutiveFailures = 0;
             completedRuns = 0;
             totalMs = 0.0;
-            cpuFallbackTriggered = false;
-            notifiedCpuFallback = false;
 
             if (modelInputSize <= 0 || classCount <= 0)
             {
@@ -130,7 +117,6 @@ namespace CoalMineVR.ArInspection.Ppe
                     Debug.LogWarning("[PPE] GPUCompute worker creation failed, falling back to CPU: " + ex.Message);
                     worker?.Dispose();
                     worker = null;
-                    cpuFallbackTriggered = true;
                 }
             }
 
@@ -209,17 +195,35 @@ namespace CoalMineVR.ArInspection.Ppe
             try
             {
                 if (!pendingOutputTensor.IsReadbackRequestDone())
+                {
+                    if (Time.realtimeSinceStartup - scheduleStartRealtime > MaxInFlightSeconds)
+                    {
+                        HandleRuntimeFailure("Inference readback timed out.");
+                        return false;
+                    }
                     return false;
+                }
 
                 int count = pendingOutputTensor.shape.length;
+                if (outputBuffer == null || outputBuffer.Length < count)
+                    outputBuffer = new float[count];
+
                 if (pendingOutputTensor.backendType == BackendType.CPU)
                 {
                     pendingOutputTensor.AsReadOnlySpan().CopyTo(outputBuffer);
                 }
                 else
                 {
+                    // On GPU this returns a view over the completed async readback request;
+                    // Unity owns that memory, so copy and do not dispose it here.
                     NativeArray<float> nativeOut = pendingOutputTensor.DownloadToNativeArray();
                     NativeArray<float>.Copy(nativeOut, 0, outputBuffer, 0, count);
+                }
+
+                if (!IsOutputSane(outputBuffer, count))
+                {
+                    HandleRuntimeFailure("Inference returned invalid or empty output.");
+                    return false;
                 }
 
                 inferenceMs = Mathf.Max(0f, (Time.realtimeSinceStartup - scheduleStartRealtime) * 1000f);
@@ -287,6 +291,22 @@ namespace CoalMineVR.ArInspection.Ppe
             }
         }
 
+        private static bool IsOutputSane(float[] data, int count)
+        {
+            if (data == null || count <= 0) return false;
+            if (count > data.Length) count = data.Length;
+            bool anySignal = false;
+            for (int i = 0; i < count; i++)
+            {
+                float v = data[i];
+                if (float.IsNaN(v) || float.IsInfinity(v))
+                    return false;
+                if (Math.Abs(v) > 1e-6f)
+                    anySignal = true;
+            }
+            return anySignal;
+        }
+
         private void HandleRuntimeFailure(string reason)
         {
             inFlight = false;
@@ -303,7 +323,8 @@ namespace CoalMineVR.ArInspection.Ppe
                     worker?.Dispose();
                     worker = new Worker(runtimeModel, BackendType.CPU);
                     activeBackend = BackendType.CPU;
-                    cpuFallbackTriggered = true;
+                    // Give the CPU fallback a clean failure budget instead of inheriting GPU failures.
+                    consecutiveFailures = 0;
                 }
                 catch (Exception cpuEx)
                 {

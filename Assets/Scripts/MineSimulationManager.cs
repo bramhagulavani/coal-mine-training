@@ -3053,23 +3053,26 @@ public class MineSimulationManager : MonoBehaviour
 
     Button OptionButton(string name, Transform parent, float y, string letter, out TextMeshProUGUI label)
     {
-        Button b = UIButton(name, parent, new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(900f, 124f), "",
-                            new Color(0.13f, 0.15f, 0.18f, 1f), 29f, out label);
+        Button b = UIButton(name, parent, new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(900f, 160f), "",
+                            new Color(0.13f, 0.15f, 0.18f, 1f), 30f, out label);
         RectTransform lrt = label.rectTransform;
         lrt.anchorMin = Vector2.zero;
         lrt.anchorMax = Vector2.one;
-        lrt.offsetMin = new Vector2(116f, 6f);
-        lrt.offsetMax = new Vector2(-20f, -6f);
-        label.alignment = TextAlignmentOptions.Left;
+        lrt.offsetMin = new Vector2(122f, 10f);
+        lrt.offsetMax = new Vector2(-24f, -10f);
+        label.alignment = TextAlignmentOptions.MidlineLeft;
         label.fontStyle = FontStyles.Normal;
         label.enableAutoSizing = true;
-        label.fontSizeMin = 24f;
-        label.fontSizeMax = 29f;
+        label.fontSizeMin = 25f;
+        label.fontSizeMax = 30f;
+        label.lineSpacing = 4f;
+        label.textWrappingMode = TextWrappingModes.Normal;
+        label.overflowMode = TextOverflowModes.Overflow;
 
-        RectTransform badge = UIRect("Badge", b.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(24f, 0f), new Vector2(72f, 72f));
+        RectTransform badge = UIRect("Badge", b.transform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(26f, 0f), new Vector2(78f, 78f));
         UIImage(badge, sprRound, UIAmber);
-        UIText("Letter", badge, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(72f, 72f), letter,
-               32f, new Color(0.08f, 0.06f, 0.02f), TextAlignmentOptions.Center, FontStyles.Bold);
+        UIText("Letter", badge, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(78f, 78f), letter,
+               34f, new Color(0.08f, 0.06f, 0.02f), TextAlignmentOptions.Center, FontStyles.Bold);
         return b;
     }
 
@@ -3081,13 +3084,13 @@ public class MineSimulationManager : MonoBehaviour
         UIImage(backdrop, null, new Color(0f, 0f, 0f, 0.55f), true);
         cardRoot = backdrop.gameObject;
 
-        RectTransform panel = UIPanel("CardPanel", backdrop, mid, mid, new Vector2(0f, 0f), new Vector2(980f, 860f), UIPanelSolid, true);
+        RectTransform panel = UIPanel("CardPanel", backdrop, mid, mid, new Vector2(0f, 0f), new Vector2(980f, 920f), UIPanelSolid, true);
         HazardStripe(panel, 18f);
 
-        cardStep = UIText("Step", panel, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, -26f), new Vector2(680f, 36f),
-                          "", 24f, UIAmber, TextAlignmentOptions.Left, FontStyles.Bold);
-        cardTimerText = UIText("TimerText", panel, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-40f, -22f), new Vector2(200f, 42f),
-                               "", 30f, UITextCol, TextAlignmentOptions.Right, FontStyles.Bold);
+        cardStep = UIText("Step", panel, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, -26f), new Vector2(690f, 38f),
+                          "", 25f, UIAmber, TextAlignmentOptions.Left, FontStyles.Bold);
+        cardTimerText = UIText("TimerText", panel, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-40f, -20f), new Vector2(200f, 44f),
+                               "", 32f, UITextCol, TextAlignmentOptions.Right, FontStyles.Bold);
         cardTitle = UIText("Title", panel, top, top, new Vector2(0f, -70f), new Vector2(900f, 80f), "", 44f, UITextCol, TextAlignmentOptions.Left, FontStyles.Bold);
         cardTitle.enableAutoSizing = true;
         cardTitle.fontSizeMin = 34f;
@@ -3099,16 +3102,16 @@ public class MineSimulationManager : MonoBehaviour
         Transform q = cardQuestionGroup.transform;
         cardBody = UIText("Scenario", q, top, top, new Vector2(0f, -156f), new Vector2(900f, 240f), "", 30f, new Color(0.82f, 0.84f, 0.87f), TextAlignmentOptions.TopLeft);
         cardBody.enableAutoSizing = true;
-        cardBody.fontSizeMin = 25f;
+        cardBody.fontSizeMin = 26f;
         cardBody.fontSizeMax = 30f;
-        cardBody.lineSpacing = 6f;
+        cardBody.lineSpacing = 7f;
         RectTransform tf = UIRect("TimerFrame", q, top, top, new Vector2(0f, -404f), new Vector2(900f, 12f));
         UIImage(tf, sprRound, new Color(1f, 1f, 1f, 0.07f));
         RectTransform tfill = UIRect("TimerFill", tf, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
         Stretch(tfill);
         cardTimerFill = UIImage(tfill, sprRound, UIAmber);
-        optA = OptionButton("OptionA", q, -490f, "A", out optAText);
-        optB = OptionButton("OptionB", q, -630f, "B", out optBText);
+        optA = OptionButton("OptionA", q, -480f, "A", out optAText);
+        optB = OptionButton("OptionB", q, -656f, "B", out optBText);
 
         // Feedback view
         cardFeedbackGroup = UIRect("FeedbackGroup", panel, mid, mid, Vector2.zero, Vector2.zero).gameObject;
@@ -3116,15 +3119,18 @@ public class MineSimulationManager : MonoBehaviour
         Transform f = cardFeedbackGroup.transform;
         RectTransform banner = UIRect("ResultBanner", f, top, top, new Vector2(0f, -152f), new Vector2(900f, 84f));
         cardResultBanner = UIImage(banner, sprRound, UIGreen);
-        cardResultText = UIText("ResultText", banner, mid, mid, Vector2.zero, new Vector2(860f, 76f), "", 30f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
-        cardExplainText = UIText("Explain", f, top, top, new Vector2(0f, -256f), new Vector2(900f, 276f), "", 28f, new Color(0.85f, 0.87f, 0.9f), TextAlignmentOptions.TopLeft);
+        cardResultText = UIText("ResultText", banner, mid, mid, Vector2.zero, new Vector2(860f, 76f), "", 32f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
+        cardExplainText = UIText("Explain", f, top, top, new Vector2(0f, -258f), new Vector2(900f, 348f), "", 29f, new Color(0.88f, 0.9f, 0.93f), TextAlignmentOptions.TopLeft);
         cardExplainText.enableAutoSizing = true;
-        cardExplainText.fontSizeMin = 24f;
-        cardExplainText.fontSizeMax = 28f;
-        cardExplainText.lineSpacing = 6f;
-        RectTransform refBox = UIPanel("RefBox", f, top, top, new Vector2(0f, -546f), new Vector2(900f, 80f), new Color(1f, 1f, 1f, 0.04f));
-        cardRefText = UIText("Ref", refBox, mid, mid, Vector2.zero, new Vector2(860f, 74f), "", 21f, UIMuted, TextAlignmentOptions.Left, FontStyles.Italic);
-        cardContinue = UIButton("Continue", f, top, new Vector2(0f, -690f), new Vector2(520f, 104f), "CONTINUE", new Color(0.12f, 0.45f, 0.28f, 1f), 29f, out _);
+        cardExplainText.fontSizeMin = 25f;
+        cardExplainText.fontSizeMax = 29f;
+        cardExplainText.lineSpacing = 7f;
+        RectTransform refBox = UIPanel("RefBox", f, top, top, new Vector2(0f, -626f), new Vector2(900f, 84f), new Color(1f, 1f, 1f, 0.04f));
+        cardRefText = UIText("Ref", refBox, mid, mid, Vector2.zero, new Vector2(860f, 78f), "", 22f, UIMuted, TextAlignmentOptions.Left, FontStyles.Italic);
+        cardRefText.enableAutoSizing = true;
+        cardRefText.fontSizeMin = 18f;
+        cardRefText.fontSizeMax = 22f;
+        cardContinue = UIButton("Continue", f, top, new Vector2(0f, -780f), new Vector2(540f, 108f), "CONTINUE", new Color(0.12f, 0.45f, 0.28f, 1f), 30f, out _);
 
         cardRoot.SetActive(false);
     }
