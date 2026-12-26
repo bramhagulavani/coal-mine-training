@@ -36,7 +36,7 @@ const RESET_STATUS_STYLES = {
 const MAX_EXPIRY_HOURS = 8760;
 
 const INPUT_CLASS =
-  'w-full bg-[#181d2a] border border-[#2b3548] rounded-md px-3 py-2.5 text-xs font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-[#FFD966]';
+  'w-full bg-[#202630] border border-[#2b3548] rounded-md px-3 py-2.5 text-xs font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-[#FFD966]';
 
 function formatDateTime(value) {
   if (!value) return '—';
@@ -81,23 +81,23 @@ function ExpiryBadge({ expiresAt, now }) {
   const remaining = formatRemainingTime(expiresAt, now);
   if (remaining === null) {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold font-mono border bg-cyan-950/50 text-[#38BDF8] border-cyan-700/50">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold font-mono border bg-cyan-950/50 text-[#38BDF8] border-cyan-700/50">
         <Clock className="w-3 h-3" />
-        NEVER EXPIRES
+        Never expires
       </span>
     );
   }
   const expired = remaining === 'Expired';
   return (
     <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold font-mono border ${
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold font-mono border ${
         expired
           ? 'bg-red-950/50 text-[#F87171] border-red-700/50'
           : 'bg-[#FFD966]/10 text-[#FFD966] border-[#FFD966]/40'
       }`}
     >
       <Clock className="w-3 h-3" />
-      {expired ? 'EXPIRED' : remaining.toUpperCase()}
+      {expired ? 'Expired' : remaining.toUpperCase()}
     </span>
   );
 }
@@ -105,7 +105,7 @@ function ExpiryBadge({ expiresAt, now }) {
 function ExpiryField({ neverExpires, setNeverExpires, hours, setHours, inputClassName }) {
   return (
     <div>
-      <label className="block text-[10px] uppercase font-mono tracking-widest text-slate-400 mb-1.5">
+      <label className="block text-xs font-mono  text-slate-400 mb-1.5">
         Expires In (hours)
       </label>
       <div className="flex items-stretch gap-2">
@@ -123,10 +123,10 @@ function ExpiryField({ neverExpires, setNeverExpires, hours, setHours, inputClas
           }`}
         />
         <label
-          className={`inline-flex items-center gap-1.5 px-2.5 rounded-md border cursor-pointer select-none text-[10px] font-mono font-bold tracking-wider transition-colors shrink-0 ${
+          className={`inline-flex items-center gap-1.5 px-2.5 rounded-md border cursor-pointer select-none text-xs font-mono font-bold  transition-colors shrink-0 ${
             neverExpires
               ? 'border-[#FFD966] bg-[#FFD966]/10 text-[#FFD966]'
-              : 'border-[#2b3548] bg-[#181d2a] text-slate-300 hover:border-[#FFD966]/50 hover:text-[#FFD966]'
+              : 'border-[#2b3548] bg-[#202630] text-slate-300 hover:border-[#FFD966]/50 hover:text-[#FFD966]'
           }`}
           title="Unrestricted access - token/account never expires"
         >
@@ -136,7 +136,7 @@ function ExpiryField({ neverExpires, setNeverExpires, hours, setHours, inputClas
             onChange={(e) => setNeverExpires(e.target.checked)}
             className="w-3.5 h-3.5 accent-[#FFD966] cursor-pointer"
           />
-          NEVER
+          Never
         </label>
       </div>
     </div>
@@ -169,18 +169,18 @@ function CopyButton({ text, label = 'Copy' }) {
     <button
       type="button"
       onClick={copy}
-      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#2b3548] bg-[#181d2a] text-[11px] font-mono font-semibold text-slate-200 hover:text-[#FFD966] hover:border-[#FFD966]/60 transition-colors shrink-0"
+      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#2b3548] bg-[#202630] text-[13px] font-mono font-semibold text-slate-200 hover:text-[#FFD966] hover:border-[#FFD966]/60 transition-colors shrink-0"
       title="Copy to clipboard"
     >
       {copied ? <Check className="w-3.5 h-3.5 text-[#4ADE80]" /> : <Copy className="w-3.5 h-3.5" />}
-      {copied ? 'COPIED' : label.toUpperCase()}
+      {copied ? 'Copied' : label}
     </button>
   );
 }
 
 export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
   const [tab, setTab] = useState('tokens'); // tokens | users | resets
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tokens, setTokens] = useState([]);
   const [users, setUsers] = useState([]);
@@ -231,8 +231,6 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
   }, [apiBaseUrl, headers]);
 
   const loadAll = useCallback(async () => {
-    setLoading(true);
-    setError('');
     try {
       await Promise.all([loadTokens(), loadUsers(), loadResets()]);
     } catch (err) {
@@ -264,7 +262,7 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
     setEditTarget({
       kind: 'token',
       id: item.id,
-      title: 'EDIT ACCESS TOKEN',
+      title: 'Edit access token',
       subtitle: item.label || 'Untitled token',
     });
     setEditForm({
@@ -280,7 +278,7 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
     setEditTarget({
       kind: 'user',
       id: item.id,
-      title: 'EDIT USER',
+      title: 'Edit user',
       subtitle: item.email,
     });
     setEditForm({
@@ -416,21 +414,21 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
       onClick={onClose}
     >
       <div
-        className="w-full max-w-6xl bg-[#0e121b] border border-[#2b3548] rounded-xl shadow-2xl overflow-hidden my-4 flex flex-col max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)]"
+        className="w-full max-w-7xl bg-[#090b10] border border-[#2b3548] rounded-xl shadow-2xl overflow-hidden my-4 flex flex-col max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="p-5 border-b border-[#232b3d] bg-gradient-to-r from-[#121622] via-[#141a26] to-[#121622] flex items-start justify-between gap-4 shrink-0">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-slate-400">
+            <div className="flex items-center gap-2 text-[13px] font-mono  text-slate-400">
               <ShieldCheck className="w-3.5 h-3.5 text-[#FFD966]" />
               Admin Console
               {loading && <Loader2 className="w-3 h-3 animate-spin text-[#38BDF8]" />}
             </div>
-            <h2 className="mt-1 text-lg sm:text-2xl font-black font-mono text-slate-100">
-              ACCESS TOKENS &amp; ACCOUNTS
+            <h2 className="uppercase mt-1 text-lg sm:text-2xl font-semibold font-mono text-slate-100">
+              Access tokens &amp; accounts
             </h2>
-            <p className="text-[11px] font-mono text-slate-400 mt-1">
+            <p className="text-[13px] font-mono text-slate-400 mt-1">
               Signed in as <span className="text-[#FFD966]">{user?.email || 'admin'}</span>
             </p>
           </div>
@@ -438,9 +436,9 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={loadAll}
+              onClick={() => { setError(''); setLoading(true); loadAll(); }}
               disabled={loading}
-              className="w-9 h-9 flex items-center justify-center rounded-md bg-[#181d2a] border border-[#2b3548] text-slate-300 hover:text-[#FFD966] hover:border-[#FFD966]/50 transition-colors disabled:opacity-50"
+              className="w-9 h-9 flex items-center justify-center rounded-md bg-[#202630] border border-[#2b3548] text-slate-300 hover:text-[#FFD966] hover:border-[#FFD966]/50 transition-colors disabled:opacity-50"
               title="Refresh"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -448,7 +446,7 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
             <button
               type="button"
               onClick={onClose}
-              className="w-9 h-9 flex items-center justify-center rounded-md bg-[#181d2a] border border-[#2b3548] text-slate-400 hover:text-[#F87171] hover:border-red-700/60 transition-colors"
+              className="w-9 h-9 flex items-center justify-center rounded-md bg-[#202630] border border-[#2b3548] text-slate-400 hover:text-[#F87171] hover:border-red-700/60 transition-colors"
               aria-label="Close"
             >
               <X className="w-4 h-4" />
@@ -459,9 +457,9 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
         {/* Tabs */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 px-4 sm:px-5 py-3 border-b border-[#232b3d] bg-[#0b0e14] shrink-0">
           {[
-            { key: 'tokens', label: 'ACCESS TOKENS', icon: KeyRound, count: activeTokens },
-            { key: 'users', label: 'USERS', icon: Users, count: users.length },
-            { key: 'resets', label: 'PASSWORD RESETS', icon: ShieldAlert, count: pendingResets },
+            { key: 'tokens', label: 'Access tokens', icon: KeyRound, count: activeTokens },
+            { key: 'users', label: 'Users', icon: Users, count: users.length },
+            { key: 'resets', label: 'Password resets', icon: ShieldAlert, count: pendingResets },
           ].map((item) => {
             const Icon = item.icon;
             const active = tab === item.key;
@@ -470,17 +468,17 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                 key={item.key}
                 type="button"
                 onClick={() => setTab(item.key)}
-                className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-md text-[11px] font-mono font-bold tracking-wider border transition-colors ${
+                className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-md text-[13px] font-mono font-bold  border transition-colors ${
                   active
                     ? 'bg-[#FFD966] text-black border-[#FFD966] shadow-md'
-                    : 'text-slate-400 bg-[#121622]/60 border-transparent hover:text-slate-100 hover:bg-[#181d2a] hover:border-[#2b3548]'
+                    : 'text-slate-400 bg-[#121622]/60 border-transparent hover:text-slate-100 hover:bg-[#202630] hover:border-[#2b3548]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{item.label}</span>
                 {item.count > 0 && (
                   <span
-                    className={`px-1.5 py-0.5 rounded text-[10px] leading-none ${
+                    className={`px-1.5 py-0.5 rounded text-xs leading-none ${
                       active ? 'bg-black/15 text-black' : 'bg-[#1e2538] text-slate-300'
                     }`}
                   >
@@ -500,7 +498,7 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
             </div>
           )}
 
-          {/* ================= ACCESS TOKENS ================= */}
+          {/* ================= Access tokens ================= */}
           {tab === 'tokens' && (
             <>
               <form
@@ -510,18 +508,18 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                 <div>
                   <h3 className="text-sm font-bold font-mono text-slate-100 flex items-center gap-2">
                     <Plus className="w-4 h-4 text-[#FFD966]" />
-                    GENERATE ACCESS TOKEN
+                    Generate access token
                   </h3>
-                  <p className="text-[11px] font-mono text-slate-400 mt-1">
+                  <p className="text-[13px] font-mono text-slate-400 mt-1">
                     Issue a single-use token so a new user can sign up. Choose <span className="text-[#FFD966]">ADMIN</span>{' '}
-                    to grant full dashboard + admin console access. Tick <span className="text-[#FFD966]">NEVER</span> for
+                    to grant full dashboard + admin console access. Tick <span className="text-[#FFD966]">Never</span> for
                     unrestricted (non-expiring) access.
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-[10px] uppercase font-mono tracking-widest text-slate-400 mb-1.5">
+                    <label className="block text-xs font-mono  text-slate-400 mb-1.5">
                       Account Role
                     </label>
                     <select
@@ -535,7 +533,7 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                   </div>
 
                   <div>
-                    <label className="block text-[10px] uppercase font-mono tracking-widest text-slate-400 mb-1.5">
+                    <label className="block text-xs font-mono  text-slate-400 mb-1.5">
                       Label (optional)
                     </label>
                     <input
@@ -559,32 +557,32 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                     <button
                       type="submit"
                       disabled={generating}
-                      className="w-full flex items-center justify-center gap-2 py-2.5 rounded-md bg-[#FFD966] hover:bg-[#ffe38a] text-black font-mono font-bold text-xs tracking-wider transition-all shadow-md active:scale-[0.99] disabled:opacity-60"
+                      className="w-full flex items-center justify-center gap-2 py-2.5 rounded-md bg-[#FFD966] hover:bg-[#ffe38a] text-black font-mono font-bold text-xs  transition-all shadow-md active:scale-[0.99] disabled:opacity-60"
                     >
                       {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
-                      {generating ? 'GENERATING...' : 'GENERATE'}
+                      {generating ? 'Generating...' : 'Generate'}
                     </button>
                   </div>
                 </div>
 
                 {generatedToken && (
                   <div className="p-3 rounded-lg bg-emerald-950/30 border border-emerald-700/50 space-y-2">
-                    <div className="flex items-center gap-2 text-[11px] font-mono font-bold text-[#4ADE80]">
+                    <div className="flex items-center gap-2 text-[13px] font-mono font-bold text-[#4ADE80]">
                       <CheckCircle2 className="w-4 h-4" />
                       NEW {role === 'admin' ? 'ADMIN' : 'TRAINER'} ACCESS TOKEN
                       {neverExpires && (
-                        <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold border bg-cyan-950/50 text-[#38BDF8] border-cyan-700/50">
-                          NEVER EXPIRES
+                        <span className="px-2 py-0.5 rounded text-xs font-mono font-bold border bg-cyan-950/50 text-[#38BDF8] border-cyan-700/50">
+                          Never expires
                         </span>
                       )}
                     </div>
                     <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                      <code className="flex-1 px-3 py-2 rounded-md bg-[#0b0e14] border border-[#2b3548] text-xs sm:text-sm font-mono font-bold text-[#FFD966] tracking-wider break-all select-all">
+                      <code className="flex-1 px-3 py-2 rounded-md bg-[#0b0e14] border border-[#2b3548] text-xs sm:text-sm font-mono font-bold text-[#FFD966]  break-all select-all">
                         {generatedToken}
                       </code>
                       <CopyButton text={generatedToken} label="Copy token" />
                     </div>
-                    <p className="text-[10px] font-mono text-slate-400">
+                    <p className="text-xs font-mono text-slate-400">
                       Copy this now — the raw token is not stored and cannot be shown again. Share it securely with the
                       user for sign-up.
                     </p>
@@ -594,14 +592,14 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
 
               <div className="bg-[#121622] border border-[#232b3d] rounded-xl overflow-hidden">
                 <div className="px-4 py-3 border-b border-[#232b3d] flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-bold font-mono text-slate-100 tracking-wider flex items-center gap-2">
+                  <h3 className="text-xs font-bold font-mono text-slate-100  flex items-center gap-2">
                     <KeyRound className="w-4 h-4 text-[#FFD966]" />
-                    TOKEN HISTORY
+                    Token history
                   </h3>
-                  <span className="text-[10px] font-mono text-slate-500">{tokens.length} total</span>
+                  <span className="text-xs font-mono text-slate-400">{tokens.length} total</span>
                 </div>
                 {tokens.length === 0 ? (
-                  <p className="p-5 text-xs font-mono text-slate-500">
+                  <p className="p-5 text-xs font-mono text-slate-400">
                     No access tokens generated yet. Generate one above to add a new user or admin.
                   </p>
                 ) : (
@@ -609,12 +607,12 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                     {tokens.map((item) => (
                       <div
                         key={item.id}
-                        className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-[#181d2a]/50"
+                        className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-[#202630]/50"
                       >
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
                             <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold font-mono border ${
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold font-mono border ${
                                 item.role === 'admin'
                                   ? 'bg-amber-950/50 text-[#FFD966] border-amber-700/50'
                                   : 'bg-cyan-950/50 text-[#38BDF8] border-cyan-700/50'
@@ -627,13 +625,13 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                               {item.label || 'Untitled token'}
                             </span>
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold font-mono border ${STATUS_STYLES[item.status] || STATUS_STYLES.used}`}
+                              className={`px-2 py-0.5 rounded text-xs font-bold font-mono border ${STATUS_STYLES[item.status] || STATUS_STYLES.used}`}
                             >
                               {item.status.toUpperCase()}
                             </span>
                             <ExpiryBadge expiresAt={item.expiresAt} now={nowTick} />
                           </div>
-                          <div className="mt-1 text-[10px] font-mono text-slate-500 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                          <div className="mt-1 text-xs font-mono text-slate-400 flex flex-wrap items-center gap-x-3 gap-y-0.5">
                             <span className="inline-flex items-center gap-1">
                               <Clock className="w-3 h-3" />
                               {item.expiresAt ? `Expires ${formatDateTime(item.expiresAt)}` : 'No expiry — unrestricted'}
@@ -650,24 +648,24 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                           <button
                             type="button"
                             onClick={() => openEditToken(item)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#2b3548] bg-[#181d2a] text-[11px] font-mono font-semibold text-slate-300 hover:text-[#FFD966] hover:border-[#FFD966]/60 transition-colors"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#2b3548] bg-[#202630] text-[13px] font-mono font-semibold text-slate-300 hover:text-[#FFD966] hover:border-[#FFD966]/60 transition-colors"
                           >
                             <Pencil className="w-3.5 h-3.5" />
-                            EDIT
+                            Edit
                           </button>
                           {item.status === 'active' && (
                             <button
                               type="button"
                               onClick={() => handleRevoke(item.id)}
                               disabled={revokingId === item.id}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#2b3548] bg-[#181d2a] text-[11px] font-mono font-semibold text-slate-300 hover:text-[#F87171] hover:border-red-700/60 transition-colors disabled:opacity-50"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-[#2b3548] bg-[#202630] text-[13px] font-mono font-semibold text-slate-300 hover:text-[#F87171] hover:border-red-700/60 transition-colors disabled:opacity-50"
                             >
                               {revokingId === item.id ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                               ) : (
                                 <Trash2 className="w-3.5 h-3.5" />
                               )}
-                              REVOKE
+                              Revoke
                             </button>
                           )}
                         </div>
@@ -679,23 +677,23 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
             </>
           )}
 
-          {/* ================= USERS ================= */}
+          {/* ================= Users ================= */}
           {tab === 'users' && (
             <div className="bg-[#121622] border border-[#232b3d] rounded-xl overflow-hidden">
               <div className="px-4 py-3 border-b border-[#232b3d] flex items-center justify-between gap-2">
-                <h3 className="text-xs font-bold font-mono text-slate-100 tracking-wider flex items-center gap-2">
+                <h3 className="text-xs font-bold font-mono text-slate-100  flex items-center gap-2">
                   <Users className="w-4 h-4 text-[#FFD966]" />
-                  REGISTERED ACCOUNTS
+                  Registered accounts
                 </h3>
-                <span className="text-[10px] font-mono text-slate-500">
+                <span className="text-xs font-mono text-slate-400">
                   {users.length} {users.length === 1 ? 'user' : 'users'}
                 </span>
               </div>
               {users.length === 0 ? (
-                <p className="p-5 text-xs font-mono text-slate-500">No users found.</p>
+                <p className="p-5 text-xs font-mono text-slate-400">No users found.</p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[1060px] table-fixed text-left text-[11px] font-mono">
+                  <table className="w-full min-w-[1060px] table-fixed text-left text-[13px] font-mono">
                     <colgroup>
                       <col className="w-[18%]" />
                       <col className="w-[20%]" />
@@ -706,7 +704,7 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                       <col className="w-[12%]" />
                       <col className="w-[9%]" />
                     </colgroup>
-                    <thead className="bg-[#0b0e14] text-slate-400 uppercase tracking-wider">
+                    <thead className="bg-[#0b0e14] text-slate-400 ">
                       <tr className="border-b border-[#232b3d]">
                         <th className="py-2.5 px-2.5 font-semibold whitespace-nowrap">User</th>
                         <th className="py-2.5 px-2.5 font-semibold whitespace-nowrap">Email</th>
@@ -720,10 +718,10 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                     </thead>
                     <tbody className="divide-y divide-[#1e2535]">
                       {users.map((item) => (
-                        <tr key={item.id} className="hover:bg-[#181d2a]/60 align-middle">
+                        <tr key={item.id} className="hover:bg-[#202630]/60 align-middle">
                           <td className="py-3 px-2.5">
                             <div className="flex items-center gap-2 min-w-0">
-                              <span className="w-7 h-7 rounded bg-[#1e2538] flex items-center justify-center text-slate-300 text-[10px] border border-[#2d3852] shrink-0">
+                              <span className="w-7 h-7 rounded bg-[#1e2538] flex items-center justify-center text-slate-300 text-xs border border-[#2d3852] shrink-0">
                                 {(item.name || item.email || 'NA').slice(0, 2).toUpperCase()}
                               </span>
                               <span
@@ -732,7 +730,7 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                               >
                                 {item.name || 'Unnamed'}
                                 {item.email === user?.email && (
-                                  <span className="ml-1.5 text-[10px] text-[#FFD966]">(you)</span>
+                                  <span className="ml-1.5 text-xs text-[#FFD966]">(you)</span>
                                 )}
                               </span>
                             </div>
@@ -742,7 +740,7 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                           </td>
                           <td className="py-3 px-2.5">
                             <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold border whitespace-nowrap ${
                                 item.role === 'admin'
                                   ? 'bg-amber-950/50 text-[#FFD966] border-amber-700/50'
                                   : 'bg-cyan-950/50 text-[#38BDF8] border-cyan-700/50'
@@ -760,20 +758,20 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                           <td className="py-3 px-2.5 whitespace-nowrap">
                             <ExpiryBadge expiresAt={item.expiresAt} now={nowTick} />
                           </td>
-                          <td className="py-3 px-2.5 text-slate-400 text-[10px] sm:text-[11px] whitespace-nowrap">
+                          <td className="py-3 px-2.5 text-slate-400 text-xs sm:text-[13px] whitespace-nowrap">
                             {formatDateTime(item.createdAt)}
                           </td>
-                          <td className="py-3 px-2.5 text-slate-400 text-[10px] sm:text-[11px] whitespace-nowrap">
+                          <td className="py-3 px-2.5 text-slate-400 text-xs sm:text-[13px] whitespace-nowrap">
                             {item.lastLoginAt ? formatDateTime(item.lastLoginAt) : 'Never'}
                           </td>
                           <td className="py-3 px-2.5 text-right">
                             <button
                               type="button"
                               onClick={() => openEditUser(item)}
-                              className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-md border border-[#2b3548] bg-[#181d2a] text-[10px] font-mono font-semibold text-slate-300 hover:text-[#FFD966] hover:border-[#FFD966]/60 whitespace-nowrap transition-colors"
+                              className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-md border border-[#2b3548] bg-[#202630] text-xs font-mono font-semibold text-slate-300 hover:text-[#FFD966] hover:border-[#FFD966]/60 whitespace-nowrap transition-colors"
                             >
                               <Pencil className="w-3 h-3 shrink-0" />
-                              EDIT
+                              Edit
                             </button>
                           </td>
                         </tr>
@@ -785,20 +783,20 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
             </div>
           )}
 
-          {/* ================= PASSWORD RESETS ================= */}
+          {/* ================= Password resets ================= */}
           {tab === 'resets' && (
             <div className="bg-[#121622] border border-[#232b3d] rounded-xl overflow-hidden">
               <div className="px-4 py-3 border-b border-[#232b3d] flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                <h3 className="text-xs font-bold font-mono text-slate-100 tracking-wider flex items-center gap-2">
+                <h3 className="text-xs font-bold font-mono text-slate-100  flex items-center gap-2">
                   <Mail className="w-4 h-4 text-[#FFD966]" />
-                  PASSWORD RESET REQUESTS
+                  Password reset requests
                 </h3>
-                <span className="text-[10px] font-mono text-slate-500">
+                <span className="text-xs font-mono text-slate-400">
                   Issue a one-time reset code for the user · valid 30 min
                 </span>
               </div>
               {resets.length === 0 ? (
-                <p className="p-5 text-xs font-mono text-slate-500">
+                <p className="p-5 text-xs font-mono text-slate-400">
                   No password reset requests yet. Requests appear here when users use “Forgot password?”.
                 </p>
               ) : (
@@ -806,7 +804,7 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                   {resets.map((item) => {
                     const issued = resetCodes[item.id];
                     return (
-                      <div key={item.id} className="px-4 py-3 space-y-2 hover:bg-[#181d2a]/50">
+                      <div key={item.id} className="px-4 py-3 space-y-2 hover:bg-[#202630]/50">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
@@ -814,18 +812,18 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                                 {item.email}
                               </span>
                               <span
-                                className={`px-2 py-0.5 rounded text-[10px] font-bold font-mono border ${
+                                className={`px-2 py-0.5 rounded text-xs font-bold font-mono border ${
                                   RESET_STATUS_STYLES[item.status] || RESET_STATUS_STYLES.pending
                                 }`}
                               >
                                 {item.status === 'code_issued'
-                                  ? 'CODE ISSUED'
+                                  ? 'Code issued'
                                   : item.status === 'completed'
-                                    ? 'COMPLETED'
-                                    : 'PENDING'}
+                                    ? 'Completed'
+                                    : 'Pending'}
                               </span>
                             </div>
-                            <div className="mt-1 text-[10px] font-mono text-slate-500 flex flex-wrap gap-x-3 gap-y-0.5">
+                            <div className="mt-1 text-xs font-mono text-slate-400 flex flex-wrap gap-x-3 gap-y-0.5">
                               {item.name && <span>{item.name}</span>}
                               <span>Requested {formatDateTime(item.requestedAt)}</span>
                               {item.completedAt && <span>Completed {formatDateTime(item.completedAt)}</span>}
@@ -836,24 +834,24 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                               type="button"
                               onClick={() => handleIssueResetCode(item.id)}
                               disabled={issuingId === item.id}
-                              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-[#FFD966] hover:bg-[#ffe38a] text-black font-mono font-bold text-[11px] tracking-wider transition-all shadow-md active:scale-[0.99] disabled:opacity-60 shrink-0 self-start sm:self-auto"
+                              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-[#FFD966] hover:bg-[#ffe38a] text-black font-mono font-bold text-[13px]  transition-all shadow-md active:scale-[0.99] disabled:opacity-60 shrink-0 self-start sm:self-auto"
                             >
                               {issuingId === item.id ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
                               ) : (
                                 <KeyRound className="w-3.5 h-3.5" />
                               )}
-                              {item.status === 'code_issued' ? 'NEW RESET CODE' : 'GENERATE RESET CODE'}
+                              {item.status === 'code_issued' ? 'New reset code' : 'Generate reset code'}
                             </button>
                           )}
                         </div>
 
                         {issued && (
                           <div className="p-2.5 rounded-md bg-[#0b0e14] border border-[#2b3548] flex flex-col sm:flex-row sm:items-center gap-2">
-                            <code className="flex-1 text-sm font-mono font-bold text-[#FFD966] tracking-widest select-all">
+                            <code className="flex-1 text-sm font-mono font-bold text-[#FFD966]  select-all">
                               {issued.code}
                             </code>
-                            <span className="text-[10px] font-mono text-slate-500">
+                            <span className="text-xs font-mono text-slate-400">
                               Expires {formatDateTime(issued.expiresAt)}
                             </span>
                             <CopyButton text={issued.code} label="Copy code" />
@@ -869,7 +867,7 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
         </div>
       </div>
 
-      {/* ================= EDIT TOKEN / USER MODAL ================= */}
+      {/* ================= Edit TOKEN / USER MODAL ================= */}
       {editTarget && (
         <div
           className="fixed inset-0 z-[60] flex items-start sm:items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto"
@@ -881,11 +879,11 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
           <form
             onSubmit={handleSaveEdit}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-[#0e121b] border border-[#2b3548] rounded-xl shadow-2xl overflow-hidden my-4"
+            className="w-full max-w-md bg-[#090b10] border border-[#2b3548] rounded-xl shadow-2xl overflow-hidden my-4"
           >
             <div className="p-4 border-b border-[#232b3d] bg-gradient-to-r from-[#121622] via-[#141a26] to-[#121622] flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-widest text-[#FFD966]">
+                <div className="flex items-center gap-2 text-xs font-mono  text-[#FFD966]">
                   {editTarget.kind === 'token' ? (
                     <KeyRound className="w-3.5 h-3.5" />
                   ) : (
@@ -893,16 +891,16 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                   )}
                   {editTarget.kind === 'token' ? 'Access Token' : 'Account'}
                 </div>
-                <h3 className="mt-1 text-base font-black font-mono text-slate-100 tracking-wide">
+                <h3 className="mt-1 text-base font-semibold font-mono text-slate-100 tracking-wide">
                   {editTarget.title}
                 </h3>
-                <p className="text-[11px] font-mono text-slate-400 mt-0.5 break-all">{editTarget.subtitle}</p>
+                <p className="text-[13px] font-mono text-slate-400 mt-0.5 break-all">{editTarget.subtitle}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditTarget(null)}
                 disabled={savingEdit}
-                className="p-2 rounded-md bg-[#181d2a] border border-[#2b3548] text-slate-400 hover:text-slate-100 transition-colors disabled:opacity-50 shrink-0"
+                className="p-2 rounded-md bg-[#202630] border border-[#2b3548] text-slate-400 hover:text-slate-100 transition-colors disabled:opacity-50 shrink-0"
                 aria-label="Close edit dialog"
               >
                 <X className="w-4 h-4" />
@@ -918,7 +916,7 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
               )}
 
               <div>
-                <label className="block text-[10px] uppercase font-mono tracking-widest text-slate-400 mb-1.5">
+                <label className="block text-xs font-mono  text-slate-400 mb-1.5">
                   Account Role
                 </label>
                 <select
@@ -932,7 +930,7 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
               </div>
 
               <div>
-                <label className="block text-[10px] uppercase font-mono tracking-widest text-slate-400 mb-1.5">
+                <label className="block text-xs font-mono  text-slate-400 mb-1.5">
                   Label (optional)
                 </label>
                 <input
@@ -951,7 +949,7 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                 setHours={(value) => setEditForm((prev) => ({ ...prev, expiresInHours: value }))}
                 inputClassName={INPUT_CLASS}
               />
-              <p className="text-[10px] font-mono text-slate-500 leading-relaxed">
+              <p className="text-xs font-mono text-slate-400 leading-relaxed">
                 {editForm.neverExpires
                   ? 'Unrestricted access — no expiry is enforced.'
                   : `Timed access — expires in ${editForm.expiresInHours || 0} hour(s) from now.`}{' '}
@@ -966,17 +964,17 @@ export default function AdminAccessModal({ apiBaseUrl, token, user, onClose }) {
                 type="button"
                 onClick={() => setEditTarget(null)}
                 disabled={savingEdit}
-                className="px-4 py-2.5 rounded-md border border-[#2b3548] bg-[#181d2a] text-xs font-mono font-semibold text-slate-300 hover:text-slate-100 transition-colors disabled:opacity-50"
+                className="px-4 py-2.5 rounded-md border border-[#2b3548] bg-[#202630] text-xs font-mono font-semibold text-slate-300 hover:text-slate-100 transition-colors disabled:opacity-50"
               >
-                CANCEL
+                Cancel
               </button>
               <button
                 type="submit"
                 disabled={savingEdit}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-[#FFD966] hover:bg-[#ffe38a] text-black font-mono font-bold text-xs tracking-wider transition-all shadow-md active:scale-[0.99] disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-[#FFD966] hover:bg-[#ffe38a] text-black font-mono font-bold text-xs  transition-all shadow-md active:scale-[0.99] disabled:opacity-60"
               >
                 {savingEdit ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                {savingEdit ? 'SAVING...' : 'SAVE CHANGES'}
+                {savingEdit ? 'Saving...' : 'Save changes'}
               </button>
             </div>
           </form>

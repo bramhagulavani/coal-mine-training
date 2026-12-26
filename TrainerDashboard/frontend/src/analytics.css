@@ -1,0 +1,217 @@
+.dashboard {
+  .jump {
+    margin-left: auto;
+    color: var(--yellow);
+    font-size: 13px;
+    padding: 8px;
+  }
+  .cards {
+    margin-bottom: 16px;
+  }
+  .cards section {
+    padding-block: 15px;
+  }
+  .analytics {
+    margin-top: 0;
+  }
+  .analytics .line {
+    flex-wrap: wrap;
+  }
+  .switcher {
+    display: flex;
+    padding: 3px;
+    background: #101318;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+  }
+  .switcher button {
+    padding: 6px 12px;
+    font-size: 12px;
+    color: var(--muted);
+    border-radius: 6px;
+  }
+  .switcher [aria-pressed='true'] {
+    background: #353020;
+    color: var(--yellow);
+    font-weight: 600;
+  }
+  .analytics i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex: none;
+  }
+  .legend,
+  .legend button,
+  .legend span,
+  .mode-chart button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .legend {
+    gap: 4px 20px;
+    flex-wrap: wrap;
+    margin: 12px 0;
+  }
+  .legend button,
+  .legend span {
+    min-height: 28px;
+  }
+  .legend b,
+  .mode-chart b {
+    color: #f1f4f8;
+    font-weight: 600;
+  }
+  .plot {
+    height: 202px;
+    margin: 4px 0;
+  }
+  .chart-tip {
+    padding: 12px 14px;
+    border: 1px solid #424b5a;
+    background: #101216f7;
+    color: #eef2f7;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.65;
+  }
+  .ring,
+  .ring div {
+    display: grid;
+    place-content: center;
+    text-align: center;
+    border-radius: 50%;
+  }
+  .ring {
+    width: 172px;
+    height: 172px;
+    margin: 20px auto 16px;
+  }
+  .ring div {
+    width: 138px;
+    height: 138px;
+    background: var(--card);
+  }
+  .ring strong {
+    margin: 0;
+    line-height: 1.25;
+  }
+  .mode-chart button {
+    width: 100%;
+    gap: 10px;
+    padding: 10px 0;
+    border-top: 1px solid var(--border);
+    color: #f1f4f8;
+  }
+  .mode-chart span {
+    margin-left: auto;
+    color: var(--muted);
+  }
+  .mode-chart b {
+    width: 44px;
+    text-align: right;
+  }
+  .scenarios {
+    grid-column: 1/-1;
+  }
+  .scenarios .line {
+    margin-bottom: 10px;
+  }
+  .scenarios button {
+    display: grid;
+    grid-template-columns: 180px 1fr 52px 80px;
+    width: 100%;
+    gap: 12px;
+    text-align: right;
+    align-items: center;
+    min-height: 34px;
+    font-size: 13px;
+  }
+  .scenarios span {
+    text-align: left;
+  }
+  .scenarios progress {
+    height: 9px;
+  }
+  .scenarios progress::-webkit-progress-value {
+    background: #50d4a1;
+    border-radius: 6px;
+  }
+  @media (max-width: 960px) {
+    .mode-chart {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      column-gap: 24px;
+      align-items: center;
+    }
+    .mode-chart h2 {
+      grid-column: 1/-1;
+    }
+    .ring {
+      grid-row: 2 / span 2;
+      width: 132px;
+      height: 132px;
+      margin-bottom: 0;
+    }
+    .ring div {
+      width: 106px;
+      height: 106px;
+    }
+    .ring strong {
+      font-size: 24px;
+    }
+    .ring small {
+      font-size: 11px;
+    }
+    .mode-chart button {
+      min-height: 48px;
+    }
+  }
+  @media (max-width: 660px) {
+    main > .line {
+      flex-wrap: wrap;
+    }
+    .jump {
+      order: 3;
+      padding: 0;
+      margin: 0;
+      width: 100%;
+    }
+    .analytics section {
+      padding: 15px;
+    }
+    .legend {
+      gap: 4px 14px;
+    }
+    .legend button {
+      min-height: 36px;
+    }
+    .scenarios button {
+      grid-template-columns: 1fr auto 54px;
+      gap: 4px 10px;
+      padding: 7px 0;
+    }
+    .scenarios progress {
+      grid-column: 1/-1;
+      grid-row: 2;
+    }
+    .mode-chart {
+      column-gap: 12px;
+    }
+    .mode-chart button {
+      gap: 5px;
+    }
+    .mode-chart span {
+      font-size: 11px;
+    }
+    .mode-chart b {
+      width: auto;
+    }
+    .plot {
+      height: 170px;
+    }
+  }
+}

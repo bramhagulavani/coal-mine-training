@@ -1,4 +1,6 @@
-@import "tailwindcss";
+@import 'tailwindcss';
+@import './dashboard.css';
+@import './analytics.css';
 
 @theme {
   --color-mine-darker: #08090d;
@@ -8,9 +10,9 @@
   --color-mine-border: #232b3d;
   --color-warning-yellow: #FFD966;
   --color-warning-dark: #b39226;
-  --color-pass-green: #4ADE80;
+  --color-pass-green: #4ade80;
   --color-pass-dark: #15803d;
-  --color-fail-red: #F87171;
+  --color-fail-red: #f87171;
   --color-fail-dark: #991b1b;
   --font-display: 'Chakra Petch', sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
@@ -38,13 +40,7 @@
 
 /* Hazard striping decoration for industrial warning headers */
 .hazard-stripes {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    #FFD966,
-    #FFD966 12px,
-    #131722 12px,
-    #131722 24px
-  );
+  background-image: repeating-linear-gradient(-45deg, #FFD966, #FFD966 12px, #131722 12px, #131722 24px);
 }
 
 .hazard-stripes-subtle {
@@ -55,17 +51,4 @@
     transparent 8px,
     transparent 16px
   );
-}
-
-/* Glowing text and borders for industrial HUD feel */
-.glow-yellow {
-  text-shadow: 0 0 12px rgba(255, 217, 102, 0.4);
-}
-
-.glow-green {
-  text-shadow: 0 0 12px rgba(74, 222, 128, 0.4);
-}
-
-.glow-red {
-  text-shadow: 0 0 12px rgba(248, 113, 113, 0.4);
 }

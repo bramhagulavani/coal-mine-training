@@ -1,3 +1,4 @@
+import { formatDuration, summarize, statuses, result } from '../sessions';
 import React, { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import {
@@ -41,13 +42,6 @@ const severityStyles = {
   info: 'bg-slate-900/60 text-slate-300 border-slate-700/60',
 };
 
-function formatDuration(seconds) {
-  const total = Math.max(0, Math.round(Number(seconds) || 0));
-  const mins = Math.floor(total / 60);
-  const secs = total % 60;
-  return `${mins}m ${secs.toString().padStart(2, '0')}s`;
-}
-
 function formatElapsed(seconds) {
   const total = Math.max(0, Math.round(Number(seconds) || 0));
   const mins = Math.floor(total / 60);
@@ -74,6 +68,9 @@ export default function SessionDetailModal({ session, apiBaseUrl, authToken, onC
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(null);
 
+  const dialog = React.useRef(null);
+  const [copyLabel, setCopyLabel] = useState('Copy ID');
+  const { counts, points, possible } = summarize(detail);
   const identifier = session?.sessionId || session?._id;
 
   useEffect(() => {
@@ -102,12 +99,10 @@ export default function SessionDetailModal({ session, apiBaseUrl, authToken, onC
   }, [identifier, apiBaseUrl, authToken]);
 
   useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    const panel = dialog.current;
+    panel.showModal();
+    return () => panel.close();
+  }, []);
 
   const view = useMemo(() => {
     const total = Number(detail.totalAnswered) || 0;
@@ -145,24 +140,20 @@ export default function SessionDetailModal({ session, apiBaseUrl, authToken, onC
   }`;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/80 backdrop-blur-sm p-3 sm:p-6 overflow-y-auto"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-5xl bg-[#0e121b] border border-[#2b3548] rounded-xl shadow-2xl overflow-hidden my-4"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <dialog ref={dialog} onCancel={onClose} aria-label="Session details"
+      className="ml-auto mr-0 my-0 w-full max-w-3xl max-h-none h-dvh bg-[#090b10] text-slate-100 backdrop:bg-black/55"
+      onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="min-h-full">
         {/* Header */}
-        <div className="p-5 border-b border-[#232b3d] bg-gradient-to-r from-[#121622] via-[#141a26] to-[#121622] flex items-start justify-between gap-4">
+        <div className="p-5 border-b border-[#232b3d] bg-gradient-to-r from-[#121622] via-[#141a26] to-[#121622] flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-widest text-slate-400">
+            <div className="flex items-center gap-2 text-[13px] font-mono  text-slate-400">
               <ShieldCheck className="w-3.5 h-3.5 text-[#FFD966]" />
-              Session Detail
+              Session details
               {loading && <Loader2 className="w-3 h-3 animate-spin text-[#38BDF8]" />}
             </div>
-            <h2 className="mt-1 text-lg sm:text-2xl font-black font-mono text-slate-100 break-all">
-              {detail.sessionId || detail._id}
+            <h2 className="uppercase mt-1 text-lg sm:text-2xl font-semibold font-mono text-slate-100 break-words">
+              {detail.traineeId || 'Unknown'} · {formatDate(detail.startedAt || detail.timestamp).split(',').slice(0,2).join(',')}
             </h2>
             <p className="text-xs font-mono text-slate-400 mt-1">{view.scenario.label}</p>
           </div>
@@ -175,12 +166,12 @@ export default function SessionDetailModal({ session, apiBaseUrl, authToken, onC
               className="flex items-center gap-2 px-3 py-2 rounded-md bg-[#FFD966] hover:bg-[#ffe38a] text-black text-xs font-mono font-bold shadow-md transition-colors"
             >
               <FileDown className="w-4 h-4" />
-              PDF REPORT
+              Download PDF
             </a>
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-md bg-[#181d2a] border border-[#2b3548] text-slate-400 hover:text-slate-100 transition-colors"
+              className="p-2 rounded-md bg-[#202630] border border-[#2b3548] text-slate-400 hover:text-slate-100 transition-colors"
               aria-label="Close"
             >
               <X className="w-4 h-4" />
@@ -194,8 +185,16 @@ export default function SessionDetailModal({ session, apiBaseUrl, authToken, onC
           </div>
         )}
 
-        {/* Meta grid */}
-        <div className="p-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 border-b border-[#232b3d]">
+        <div className="px-5 pt-4 flex flex-wrap items-center gap-3 text-sm">
+          <code className="break-all text-slate-300">{identifier}</code>
+          <button className="text-[#FFD966] py-2" onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(identifier);
+              setCopyLabel('Copied');
+            } catch { setCopyLabel('Select the ID to copy'); }
+          }}>{copyLabel}</button>
+        </div>
+        <div className="p-5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-3 border-b border-[#232b3d]">
           <MetaTile icon={User} label="Trainee" value={detail.traineeId || 'Unknown'} />
           <MetaTile
             icon={detail.mode === 'AR' ? Smartphone : Glasses}
@@ -205,15 +204,16 @@ export default function SessionDetailModal({ session, apiBaseUrl, authToken, onC
           <MetaTile icon={CalendarDays} label="Started" value={formatDate(detail.startedAt || detail.timestamp)} />
           <MetaTile icon={Clock} label="Duration" value={formatDuration(detail.durationSeconds)} />
           <MetaTile icon={Cpu} label="Device" value={detail.deviceModel || 'Unknown'} />
-          <MetaTile icon={Activity} label="Status" value={(view.status || '').replace('_', ' ').toUpperCase()} />
+          <MetaTile icon={Activity} label="Status" value={statuses[view.status] || view.status} />
         </div>
 
         {detail.trainingSession ? (
           <div className="p-5 space-y-3 border-b border-[#232b3d]">
-            <h3 className="text-sm font-bold font-mono">SCENARIO ATTEMPTS</h3>
+            <h3 className="text-sm font-bold font-mono">Scenario attempts</h3>
             <p className="text-sm text-slate-300">
-              {(detail.attempts || []).filter((attempt) => attempt.status === 'completed').length} completed
-              · Combined score {detail.score} / {detail.totalAnswered}
+              {counts.passed || 0} passed · {counts.failed || 0} failed · {counts.abandoned || 0} ended early · {counts.in_progress || 0} in progress
+              {counts.unscored ? ' · ' + counts.unscored + ' unscored' : ''}
+              <br/>Combined score {possible ? points + ' / ' + possible : '—'}
             </p>
             {!detail.attempts?.length && <p className="text-sm text-slate-400">No runs recorded yet.</p>}
             {detail.attempts?.map((attempt, index) => (
@@ -221,7 +221,7 @@ export default function SessionDetailModal({ session, apiBaseUrl, authToken, onC
                 <summary className="cursor-pointer text-sm">
                   {index + 1}. {attempt.scenarioTitle || attempt.scenario} · {attempt.mode} ·{' '}
                   {attempt.status === 'completed'
-                    ? `${attempt.passed ? 'Passed' : 'Failed'} (${attempt.score}/${attempt.totalAnswered})`
+                    ? !attempt.totalAnswered ? 'Unscored' : `${result(attempt) === 'passed' ? 'Passed' : 'Failed'} (${attempt.score}/${attempt.totalAnswered})`
                     : attempt.status === 'abandoned' ? 'Ended early' : 'In progress'}
                 </summary>
                 <div className="mt-3 space-y-2 text-sm text-slate-300">
@@ -241,6 +241,10 @@ export default function SessionDetailModal({ session, apiBaseUrl, authToken, onC
         ) : <>
         {/* Result summary */}
         <div className="p-5 grid grid-cols-1 md:grid-cols-4 gap-3 border-b border-[#232b3d]">
+          {view.status !== 'completed' || !view.total ? <>
+            <SummaryTile label="Score" value="—" />
+            <SummaryTile label="Outcome" value={view.status === 'completed' ? 'Unscored' : statuses[view.status]} />
+          </> : <>
           <SummaryTile label="Score" value={`${view.score} / ${view.total}`} />
           <SummaryTile label="Percentage" value={`${view.percentage}%`} accent={view.passed ? '#4ADE80' : '#F87171'} />
           <SummaryTile label="Pass Mark" value={`${Math.round(view.passMark * 100)}%`} />
@@ -251,17 +255,17 @@ export default function SessionDetailModal({ session, apiBaseUrl, authToken, onC
                 : 'bg-red-950/30 border-red-700/50 text-[#F87171]'
             }`}
           >
-            <span className="text-[10px] font-mono uppercase tracking-widest opacity-80">Outcome</span>
-            <span className="text-lg font-black font-mono flex items-center gap-2">
+            <span className="text-xs font-mono  opacity-80">Outcome</span>
+            <span className="text-lg font-semibold font-mono flex items-center gap-2">
               {view.passed ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
-              {view.status === 'abandoned' ? 'ABANDONED' : view.passed ? 'PASS' : 'FAIL'}
+              {view.passed ? 'Passed' : 'Failed'}
             </span>
-          </div>
+          </div></>}
         </div>
 
         {detail.outcomeSummary && (
           <div className="px-5 py-3 border-b border-[#232b3d] text-xs sm:text-sm font-mono text-slate-300">
-            <span className="text-slate-500 uppercase tracking-wider mr-2">Assessor summary:</span>
+            <span className="text-slate-400  mr-2">Assessor summary:</span>
             {detail.outcomeSummary}
           </div>
         )}
@@ -271,15 +275,15 @@ export default function SessionDetailModal({ session, apiBaseUrl, authToken, onC
           <h3 className="text-sm font-bold font-mono text-slate-100 flex items-center gap-2 mb-3">
             <ListChecks className="w-4 h-4 text-[#FFD966]" />
             COMPETENCY BREAKDOWN
-            <span className="text-slate-500 font-normal">({view.competencies.length})</span>
+            <span className="text-slate-400 font-normal">({view.competencies.length})</span>
           </h3>
 
           {view.competencies.length === 0 ? (
-            <p className="text-xs font-mono text-slate-500">No competency rows were recorded for this session.</p>
+            <p className="text-xs font-mono text-slate-400">No competency rows were recorded for this session.</p>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-[#232b3d]">
               <table className="w-full text-left text-xs font-mono">
-                <thead className="bg-[#0b0e14] text-slate-400 uppercase tracking-wider">
+                <thead className="bg-[#0b0e14] text-slate-400 ">
                   <tr>
                     <th className="py-2 px-3">Code</th>
                     <th className="py-2 px-3">Competency</th>
@@ -295,7 +299,7 @@ export default function SessionDetailModal({ session, apiBaseUrl, authToken, onC
                       <td className="py-2 px-3 text-slate-200 font-semibold">{c.title || '-'}</td>
                       <td className="py-2 px-3">
                         <span
-                          className={`inline-flex px-2 py-0.5 rounded text-[10px] font-bold border ${
+                          className={`inline-flex px-2 py-0.5 rounded text-xs font-bold border ${
                             c.correct ? severityStyles.success : severityStyles.danger
                           }`}
                         >
@@ -319,23 +323,23 @@ export default function SessionDetailModal({ session, apiBaseUrl, authToken, onC
           <h3 className="text-sm font-bold font-mono text-slate-100 flex items-center gap-2 mb-3">
             <Clock className="w-4 h-4 text-[#38BDF8]" />
             EVENT TIMELINE
-            <span className="text-slate-500 font-normal">({view.events.length})</span>
+            <span className="text-slate-400 font-normal">({view.events.length})</span>
           </h3>
 
           {view.events.length === 0 ? (
-            <p className="text-xs font-mono text-slate-500">No telemetry events were logged for this session.</p>
+            <p className="text-xs font-mono text-slate-400">No telemetry events were logged for this session.</p>
           ) : (
             <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
               {view.events.map((e, i) => (
                 <div
                   key={e.eventId || `${i}`}
-                  className="flex items-start gap-3 p-2.5 rounded-lg bg-[#121826] border border-[#232b3d]"
+                  className="flex items-start gap-3 p-2.5 rounded-lg bg-[#121622] border border-[#232b3d]"
                 >
-                  <span className="text-[10px] font-mono text-slate-500 whitespace-nowrap pt-0.5 w-14">
+                  <span className="text-xs font-mono text-slate-400 whitespace-nowrap pt-0.5 w-14">
                     {formatElapsed(e.elapsedSeconds)}
                   </span>
                   <span
-                    className={`shrink-0 mt-0.5 px-2 py-0.5 rounded text-[9px] font-bold uppercase border ${
+                    className={`shrink-0 mt-0.5 px-2 py-0.5 rounded text-[9px] font-bold border ${
                       severityStyles[e.severity] || severityStyles.info
                     }`}
                   >
@@ -343,10 +347,10 @@ export default function SessionDetailModal({ session, apiBaseUrl, authToken, onC
                   </span>
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-slate-200">{e.title || 'Event'}</div>
-                    {e.detail && <div className="text-[11px] text-slate-400 mt-0.5 break-words">{e.detail}</div>}
+                    {e.detail && <div className="text-[13px] text-slate-400 mt-0.5 break-words">{e.detail}</div>}
                   </div>
                   {Number(e.points) > 0 && (
-                    <span className="ml-auto text-[10px] font-mono text-[#4ADE80] whitespace-nowrap">
+                    <span className="ml-auto text-xs font-mono text-[#4ADE80] whitespace-nowrap">
                       +{e.points}
                     </span>
                   )}
@@ -357,18 +361,18 @@ export default function SessionDetailModal({ session, apiBaseUrl, authToken, onC
         </div>
         </>}
       </div>
-    </div>
+    </dialog>
   );
 }
 
 function MetaTile({ icon: Icon, label, value }) {
   return (
-    <div className="rounded-lg bg-[#121826] border border-[#232b3d] p-3 min-w-0">
-      <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-widest text-slate-500">
+    <div className="rounded-lg bg-[#121622] border border-[#232b3d] p-3 min-w-0">
+      <div className="flex items-center gap-1.5 text-xs font-mono  text-slate-400">
         <Icon className="w-3 h-3" />
         {label}
       </div>
-      <div className="mt-1 text-xs font-mono font-semibold text-slate-200 truncate" title={value}>
+      <div className="mt-1 text-xs font-mono font-semibold text-slate-200 break-words" title={value}>
         {value}
       </div>
     </div>
@@ -377,9 +381,9 @@ function MetaTile({ icon: Icon, label, value }) {
 
 function SummaryTile({ label, value, accent }) {
   return (
-    <div className="rounded-lg bg-[#121826] border border-[#232b3d] p-3">
-      <span className="text-[10px] font-mono uppercase tracking-widest text-slate-500">{label}</span>
-      <div className="text-xl font-black font-mono" style={{ color: accent || '#E2E8F0' }}>
+    <div className="rounded-lg bg-[#121622] border border-[#232b3d] p-3">
+      <span className="text-xs font-mono  text-slate-400">{label}</span>
+      <div className="text-xl font-semibold font-mono" style={{ color: accent || '#E2E8F0' }}>
         {value}
       </div>
     </div>
