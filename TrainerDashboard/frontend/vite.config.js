@@ -8,6 +8,13 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  build: {
+    // The Express deployment rewrites cross-chunk exports in public/*.js
+    // as CommonJS. Keep the dashboard entry self-contained in production.
+    rolldownOptions: {
+      output: { codeSplitting: false },
+    },
+  },
   server: {
     port: 5173,
     proxy: {
