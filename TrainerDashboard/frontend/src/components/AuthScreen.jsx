@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 
 const inputClass =
-  'w-full bg-[#181d2a] border border-[#2b3548] rounded-md pl-9 pr-10 py-2.5 text-sm font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-[#FFD966] focus:ring-1 focus:ring-[#FFD966]/30 transition-colors';
+  'w-full bg-[#202630] border border-[#2b3548] rounded-md pl-9 pr-10 py-2.5 text-sm font-mono text-slate-100 placeholder-slate-500 focus:outline-none focus:border-[#FFD966] focus:ring-1 focus:ring-[#FFD966]/30 transition-colors';
 
 function Spinner() {
   return <Loader2 className="w-4 h-4 animate-spin" />;
@@ -27,14 +27,14 @@ function Spinner() {
 function Field({ icon: Icon, label, hint, children }) {
   return (
     <div>
-      <label className="block text-[10px] uppercase font-mono tracking-widest text-slate-400 mb-1.5">
+      <label className="block text-xs font-mono  text-slate-400 mb-1.5">
         {label}
       </label>
       <div className="relative">
-        <Icon className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <Icon className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
         {children}
       </div>
-      {hint && <p className="text-[10px] font-mono text-slate-500 mt-1.5 leading-relaxed">{hint}</p>}
+      {hint && <p className="text-xs font-mono text-slate-400 mt-1.5 leading-relaxed">{hint}</p>}
     </div>
   );
 }
@@ -56,7 +56,7 @@ function PasswordInput({ value, onChange, placeholder, autoComplete, name }) {
       <button
         type="button"
         onClick={() => setVisible((v) => !v)}
-        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-[#FFD966] transition-colors"
+        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#FFD966] transition-colors"
         aria-label={visible ? 'Hide password' : 'Show password'}
         tabIndex={-1}
       >
@@ -234,13 +234,7 @@ export default function AuthScreen({ apiBaseUrl, onAuthenticated }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#090b10] text-slate-100 flex flex-col font-sans selection:bg-[#FFD966] selection:text-black relative overflow-hidden">
-      <div className="h-2 w-full hazard-stripes border-b border-[#232b3d] shadow-[0_2px_10px_rgba(255,217,102,0.15)] relative z-10" />
-
-      {/* Ambient industrial glow */}
-      <div className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[560px] h-[560px] bg-[#FFD966]/5 rounded-full blur-3xl" />
-      <div className="pointer-events-none absolute bottom-0 right-0 w-72 h-72 bg-[#38BDF8]/5 rounded-full blur-3xl" />
-
+    <div className="min-h-screen bg-[#090b10] text-slate-100 flex flex-col font-mono selection:bg-[#FFD966] selection:text-black relative overflow-hidden">
       <div className="flex-1 flex items-center justify-center p-4 relative z-10">
         <div className="w-full max-w-md">
           {/* Brand header */}
@@ -248,47 +242,18 @@ export default function AuthScreen({ apiBaseUrl, onAuthenticated }) {
             <div className="p-3 bg-[#1a2030] border border-[#FFD966]/40 rounded-xl shadow-inner text-[#FFD966] mb-3">
               <HardHat className="w-9 h-9 stroke-[2.2]" />
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-wide uppercase font-mono text-slate-50">
-              CoalMine<span className="text-[#FFD966] glow-yellow">VR</span>
+            <h1 className="uppercase text-2xl sm:text-3xl font-extrabold tracking-wide font-mono text-slate-50">
+              CoalMine<span className="text-[#FFD966] ">VR</span>
             </h1>
-            <p className="text-[11px] sm:text-xs text-slate-400 font-mono tracking-widest mt-1 flex items-center gap-2">
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#4ADE80] animate-pulse" />
-              TRAINER DASHBOARD · SECURE ACCESS
+            <p className="text-[13px] sm:text-xs text-slate-400 font-mono  mt-1 flex items-center gap-2">
+
+              Trainer dashboard
             </p>
           </div>
 
           {/* Card */}
           <div className="bg-[#121622] border border-[#232b3d] rounded-xl shadow-2xl overflow-hidden">
-            {/* Tabs */}
-            {mode !== 'forgot' && (
-              <div className="grid grid-cols-2 gap-2 p-2 bg-[#0e111a] border-b border-[#232b3d]">
-                <button
-                  type="button"
-                  onClick={() => switchMode('signin')}
-                  className={`flex items-center justify-center gap-2 py-2 rounded-md text-xs font-mono font-bold tracking-wider transition-colors ${
-                    mode === 'signin'
-                      ? 'bg-[#FFD966] text-black shadow-md'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-[#181d2a]'
-                  }`}
-                >
-                  <LogIn className="w-3.5 h-3.5" />
-                  SIGN IN
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchMode('signup')}
-                  className={`flex items-center justify-center gap-2 py-2 rounded-md text-xs font-mono font-bold tracking-wider transition-colors ${
-                    mode === 'signup'
-                      ? 'bg-[#FFD966] text-black shadow-md'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-[#181d2a]'
-                  }`}
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  SIGN UP
-                </button>
-              </div>
-            )}
-
+            <div className="hazard-stripes h-1" />
             <div className="p-6">
               {/* Alerts */}
               {error && (
@@ -304,16 +269,16 @@ export default function AuthScreen({ apiBaseUrl, onAuthenticated }) {
                 </div>
               )}
 
-              {/* ================= SIGN IN ================= */}
+              {/* ================= Sign in ================= */}
               {mode === 'signin' && (
                 <form onSubmit={handleSignIn} className="space-y-4">
                   <div>
-                    <h2 className="text-sm font-bold font-mono text-slate-100 tracking-wider flex items-center gap-2">
+                    <h2 className="uppercase text-xl font-semibold text-slate-100  flex items-center gap-2">
                       <ShieldCheck className="w-4 h-4 text-[#FFD966]" />
-                      SIGN IN
+                      Sign in
                     </h2>
-                    <p className="text-[11px] font-mono text-slate-500 mt-1">
-                      Authenticate to view mine safety telemetry.
+                    <p className="text-[13px] font-mono text-slate-400 mt-1">
+                      Use your trainer or admin account.
                     </p>
                   </div>
 
@@ -348,7 +313,7 @@ export default function AuthScreen({ apiBaseUrl, onAuthenticated }) {
                         setShowReset(false);
                         setMode('forgot');
                       }}
-                      className="text-[11px] font-mono text-[#FFD966] hover:text-[#ffe38a] hover:underline transition-colors"
+                      className="text-[13px] font-mono text-[#FFD966] hover:text-[#ffe38a] hover:underline transition-colors"
                     >
                       Forgot password?
                     </button>
@@ -357,13 +322,13 @@ export default function AuthScreen({ apiBaseUrl, onAuthenticated }) {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-md bg-[#FFD966] hover:bg-[#ffe38a] text-black font-mono font-bold text-sm tracking-wider transition-all shadow-md active:scale-[0.99] disabled:opacity-60"
+                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-md bg-[#FFD966] hover:bg-[#ffe38a] text-black font-mono font-bold text-sm  transition-all shadow-md active:scale-[0.99] disabled:opacity-60"
                   >
                     {submitting ? <Spinner /> : <LogIn className="w-4 h-4" />}
-                    {submitting ? 'AUTHENTICATING...' : 'SIGN IN'}
+                    {submitting ? 'Signing in…' : 'Sign in'}
                   </button>
 
-                  <p className="text-center text-[11px] font-mono text-slate-500">
+                  <p className="text-center text-[13px] font-mono text-slate-400">
                     Need an account?{' '}
                     <button
                       type="button"
@@ -380,11 +345,11 @@ export default function AuthScreen({ apiBaseUrl, onAuthenticated }) {
               {mode === 'signup' && (
                 <form onSubmit={handleSignUp} className="space-y-4">
                   <div>
-                    <h2 className="text-sm font-bold font-mono text-slate-100 tracking-wider flex items-center gap-2">
+                    <h2 className="uppercase text-xl font-semibold text-slate-100  flex items-center gap-2">
                       <UserPlus className="w-4 h-4 text-[#FFD966]" />
-                      REQUEST DASHBOARD ACCESS
+                      Request dashboard access
                     </h2>
-                    <p className="text-[11px] font-mono text-slate-500 mt-1">
+                    <p className="text-[13px] font-mono text-slate-400 mt-1">
                       Registration requires a single-use access token issued by an administrator.
                     </p>
                   </div>
@@ -444,7 +409,7 @@ export default function AuthScreen({ apiBaseUrl, onAuthenticated }) {
                       placeholder="CMVR-XXXXXX-XXXXXX-XXXXXX-XXXXXX"
                       autoComplete="off"
                       spellCheck={false}
-                      className={`${inputClass} tracking-wider`}
+                      className={`${inputClass} `}
                       required
                     />
                   </Field>
@@ -452,13 +417,13 @@ export default function AuthScreen({ apiBaseUrl, onAuthenticated }) {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-md bg-[#FFD966] hover:bg-[#ffe38a] text-black font-mono font-bold text-sm tracking-wider transition-all shadow-md active:scale-[0.99] disabled:opacity-60"
+                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-md bg-[#FFD966] hover:bg-[#ffe38a] text-black font-mono font-bold text-sm  transition-all shadow-md active:scale-[0.99] disabled:opacity-60"
                   >
                     {submitting ? <Spinner /> : <UserPlus className="w-4 h-4" />}
-                    {submitting ? 'CREATING ACCOUNT...' : 'CREATE ACCOUNT'}
+                    {submitting ? 'Creating account...' : 'Create account'}
                   </button>
 
-                  <p className="text-center text-[11px] font-mono text-slate-500">
+                  <p className="text-center text-[13px] font-mono text-slate-400">
                     Already registered?{' '}
                     <button
                       type="button"
@@ -477,18 +442,18 @@ export default function AuthScreen({ apiBaseUrl, onAuthenticated }) {
                   <button
                     type="button"
                     onClick={() => switchMode('signin')}
-                    className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400 hover:text-[#FFD966] transition-colors"
+                    className="flex items-center gap-1.5 text-[13px] font-mono text-slate-400 hover:text-[#FFD966] transition-colors"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     Back to sign in
                   </button>
 
                   <div>
-                    <h2 className="text-sm font-bold font-mono text-slate-100 tracking-wider flex items-center gap-2">
+                    <h2 className="uppercase text-xl font-semibold text-slate-100  flex items-center gap-2">
                       <KeyRound className="w-4 h-4 text-[#FFD966]" />
-                      RECOVER PASSWORD
+                      Recover password
                     </h2>
-                    <p className="text-[11px] font-mono text-slate-500 mt-1 leading-relaxed">
+                    <p className="text-[13px] font-mono text-slate-400 mt-1 leading-relaxed">
                       Submit a reset request. An administrator will review it and give you a one-time
                       reset code to complete the change.
                     </p>
@@ -509,10 +474,10 @@ export default function AuthScreen({ apiBaseUrl, onAuthenticated }) {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-md bg-[#FFD966] hover:bg-[#ffe38a] text-black font-mono font-bold text-sm tracking-wider transition-all shadow-md active:scale-[0.99] disabled:opacity-60"
+                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-md bg-[#FFD966] hover:bg-[#ffe38a] text-black font-mono font-bold text-sm  transition-all shadow-md active:scale-[0.99] disabled:opacity-60"
                   >
                     {submitting ? <Spinner /> : <KeyRound className="w-4 h-4" />}
-                    {submitting ? 'SUBMITTING...' : 'REQUEST RESET CODE'}
+                    {submitting ? 'Submitting...' : 'Request reset code'}
                   </button>
                 </form>
               )}
@@ -525,18 +490,18 @@ export default function AuthScreen({ apiBaseUrl, onAuthenticated }) {
                       resetMessages();
                       setShowReset(false);
                     }}
-                    className="flex items-center gap-1.5 text-[11px] font-mono text-slate-400 hover:text-[#FFD966] transition-colors"
+                    className="flex items-center gap-1.5 text-[13px] font-mono text-slate-400 hover:text-[#FFD966] transition-colors"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
                     Request a different email
                   </button>
 
                   <div>
-                    <h2 className="text-sm font-bold font-mono text-slate-100 tracking-wider flex items-center gap-2">
+                    <h2 className="uppercase text-xl font-semibold text-slate-100  flex items-center gap-2">
                       <KeyRound className="w-4 h-4 text-[#FFD966]" />
-                      SET NEW PASSWORD
+                      Set new password
                     </h2>
-                    <p className="text-[11px] font-mono text-slate-500 mt-1 leading-relaxed">
+                    <p className="text-[13px] font-mono text-slate-400 mt-1 leading-relaxed">
                       Enter the reset code provided by your administrator for{' '}
                       <span className="text-slate-300">{forgotEmail.trim()}</span>.
                     </p>
@@ -554,7 +519,7 @@ export default function AuthScreen({ apiBaseUrl, onAuthenticated }) {
                       placeholder="RX-XXXXXXXX"
                       autoComplete="off"
                       spellCheck={false}
-                      className={`${inputClass} tracking-wider uppercase`}
+                      className={`${inputClass}  uppercase`}
                       required
                     />
                   </Field>
@@ -582,27 +547,18 @@ export default function AuthScreen({ apiBaseUrl, onAuthenticated }) {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-md bg-[#FFD966] hover:bg-[#ffe38a] text-black font-mono font-bold text-sm tracking-wider transition-all shadow-md active:scale-[0.99] disabled:opacity-60"
+                    className="w-full flex items-center justify-center gap-2 py-2.5 rounded-md bg-[#FFD966] hover:bg-[#ffe38a] text-black font-mono font-bold text-sm  transition-all shadow-md active:scale-[0.99] disabled:opacity-60"
                   >
                     {submitting ? <Spinner /> : <ShieldCheck className="w-4 h-4" />}
-                    {submitting ? 'UPDATING PASSWORD...' : 'RESET PASSWORD'}
+                    {submitting ? 'Updating password...' : 'Reset password'}
                   </button>
                 </form>
               )}
             </div>
 
-            {/* Card footer */}
-            <div className="px-6 py-3 border-t border-[#232b3d] bg-[#0e111a] flex items-center justify-center gap-2 text-[10px] font-mono text-slate-500 tracking-wider text-center">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#FFD966] shrink-0" />
-              ACCESS IS TOKEN-GATED · CONTACT AN ADMIN FOR ACCESS
-            </div>
           </div>
         </div>
       </div>
-
-      <footer className="border-t border-[#1e2638] bg-[#0c0f16] py-3 text-center text-[11px] font-mono text-slate-500 relative z-10">
-        CoalMineVR Telemetry Engine · Hazard Avoidance &amp; Mine Rescue Safety System
-      </footer>
     </div>
   );
 }
