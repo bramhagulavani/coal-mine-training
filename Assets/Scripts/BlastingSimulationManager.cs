@@ -262,8 +262,8 @@ public class BlastingSimulationManager : MonoBehaviour
                 if (l.type == LightType.Directional) l.enabled = false;
 
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.135f, 0.122f, 0.105f);
-        RenderSettings.ambientEquatorColor = new Color(0.11f, 0.1f, 0.088f);
+        RenderSettings.ambientSkyColor = new Color(0.14f, 0.15f, 0.17f);
+        RenderSettings.ambientEquatorColor = new Color(0.115f, 0.12f, 0.13f);
         RenderSettings.ambientGroundColor = new Color(0.06f, 0.055f, 0.05f);
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;

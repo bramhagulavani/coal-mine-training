@@ -582,8 +582,8 @@ public class MineSimulationManager : MonoBehaviour
         RenderSettings.fogColor = new Color(0.03f, 0.026f, 0.021f);
         RenderSettings.fogDensity = 0.055f;
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.135f, 0.122f, 0.105f);
-        RenderSettings.ambientEquatorColor = new Color(0.11f, 0.1f, 0.088f);
+        RenderSettings.ambientSkyColor = new Color(0.14f, 0.15f, 0.17f);
+        RenderSettings.ambientEquatorColor = new Color(0.115f, 0.12f, 0.13f);
         RenderSettings.ambientGroundColor = new Color(0.06f, 0.055f, 0.05f);
         CmvrCaveKit.ApplyUndergroundReflections(runtimeAssets, new Color(0.32f, 0.22f, 0.12f), new Color(0.02f, 0.018f, 0.016f), 0.55f);
 
@@ -1064,8 +1064,8 @@ public class MineSimulationManager : MonoBehaviour
         RenderSettings.fogColor = new Color(0.03f, 0.026f, 0.021f);
         RenderSettings.fogDensity = 0.055f;
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-        RenderSettings.ambientSkyColor = new Color(0.135f, 0.122f, 0.105f);
-        RenderSettings.ambientEquatorColor = new Color(0.11f, 0.1f, 0.088f);
+        RenderSettings.ambientSkyColor = new Color(0.14f, 0.15f, 0.17f);
+        RenderSettings.ambientEquatorColor = new Color(0.115f, 0.12f, 0.13f);
         RenderSettings.ambientGroundColor = new Color(0.06f, 0.055f, 0.05f);
 
         if (arScanOverlay != null) arScanOverlay.SetActive(false);
@@ -5302,6 +5302,10 @@ internal static class CmvrCaveKit
         };
     }
 
+    // Unity SmoothStep interpolates output values. Texture masks need input thresholds.
+    static float MaskRamp(float low, float high, float value)
+        => Smooth(Mathf.InverseLerp(low, high, value));
+
     public static Library BuildLibrary(List<UnityEngine.Object> track)
     {
         Library L = new Library();
@@ -5318,11 +5322,12 @@ internal static class CmvrCaveKit
             float stone = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.15f, 0.62f, d));
             float small = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.1f, 0.5f, d2));
             float mud = TileFbm(u, v, 3, 3, 9);
-            h = stone * 0.6f + small * 0.25f + mud * 0.15f;
+            float fines = MaskRamp(0.38f, 0.69f, mud);
+            h = Mathf.Lerp(stone * 0.42f + small * 0.18f, 0.23f + small * 0.06f, fines) + mud * 0.15f;
             float tone = 0.55f + cell * 0.6f;
             float b = (0.07f + 0.085f * tone) * (0.55f + 0.45f * Mathf.Max(stone, small * 0.7f)) + mud * 0.03f;
             c = new Color(b * (1.04f + cell2 * 0.06f), b, b * 0.88f, 1f);
-            sm = Mathf.Clamp01(0.45f + (1f - stone) * 0.5f);
+            sm = Mathf.Lerp(0.74f - stone * 0.36f, 0.88f, fines);
             me = 0f;
         });
 
@@ -5332,10 +5337,10 @@ internal static class CmvrCaveKit
             float n = TileFbm(u, v, 4, 4, 63);
             float grain = Mathf.Sin((u * 18f + n * 4f) * Mathf.PI) * 0.5f + 0.5f;
             float cu = u * 5f + (TileFbm(u, v, 2, 2, 64) - 0.5f) * 0.3f;
-            float check = (1f - Mathf.SmoothStep(0f, 0.025f, Mathf.Abs(cu - Mathf.Round(cu)))) * (TileFbm(u, v, 3, 2, 65) > 0.52f ? 1f : 0f);
+            float check = (1f - MaskRamp(0f, 0.025f, Mathf.Abs(cu - Mathf.Round(cu)))) * (TileFbm(u, v, 3, 2, 65) > 0.52f ? 1f : 0f);
             float kc;
             float kd = Worley(u, v, 3, 66, out kc);
-            float knot = kc > 0.6f ? 1f - Mathf.SmoothStep(0.05f, 0.16f, kd) : 0f;
+            float knot = kc > 0.6f ? 1f - MaskRamp(0.05f, 0.16f, kd) : 0f;
             h = grain * 0.3f + n * 0.4f - check * 0.55f - knot * 0.25f;
             float k = (0.62f + grain * 0.3f + (TileFbm(u, v, 16, 2, 3) - 0.5f) * 0.12f) * (1f - check * 0.6f) * (1f - knot * 0.45f);
             c = new Color(0.43f * k, 0.29f * k, 0.16f * k, 1f);
@@ -5347,9 +5352,9 @@ internal static class CmvrCaveKit
         L.rust = MakeSurface(track, "RustSteel", 128, 4.5f, (float u, float v, int x, int y, out float h, out Color c, out float sm, out float me) =>
         {
             float n = TileFbm(u, v, 4, 5, 87);
-            float r = Mathf.SmoothStep(0.45f, 0.68f, n);
+            float r = MaskRamp(0.45f, 0.68f, n);
             float pit = Worley(u, v, 32, 7, out _);
-            float pits = 1f - Mathf.SmoothStep(0.05f, 0.2f, pit);
+            float pits = 1f - MaskRamp(0.05f, 0.2f, pit);
             h = n * 0.4f + r * 0.35f - pits * 0.3f * r;
             Color steel = new Color(0.30f, 0.31f, 0.33f) * (0.85f + TileFbm(u, v, 16, 2, 4) * 0.3f);
             Color rust = new Color(0.42f, 0.19f, 0.07f) * (0.8f + TileFbm(u, v, 8, 3, 6) * 0.4f);
@@ -5364,8 +5369,8 @@ internal static class CmvrCaveKit
         {
             float gu = u * 4f, gv = v * 4f;
             float du = Mathf.Abs(gu - Mathf.Round(gu)), dv = Mathf.Abs(gv - Mathf.Round(gv));
-            float wu = 1f - Mathf.SmoothStep(0.025f, 0.055f, du);
-            float wv = 1f - Mathf.SmoothStep(0.025f, 0.055f, dv);
+            float wu = 1f - MaskRamp(0.025f, 0.055f, du);
+            float wv = 1f - MaskRamp(0.025f, 0.055f, dv);
             float wire = Mathf.Max(wu, wv);
             float weld = wu * wv;
             float rustA = Mathf.Clamp01(weld * 0.8f + (TileFbm(u, v, 8, 3, 71) - 0.55f) * 2f);
@@ -5393,7 +5398,7 @@ internal static class CmvrCaveKit
         L.paint = MakeSurface(track, "ChippedPaint", 128, 3.5f, (float u, float v, int x, int y, out float h, out Color c, out float sm, out float me) =>
         {
             float n = TileFbm(u, v, 4, 5, 131);
-            float chip = Mathf.SmoothStep(0.6f, 0.66f, n);
+            float chip = MaskRamp(0.6f, 0.66f, n);
             float grime = TileFbm(u, v, 2, 3, 132);
             h = (1f - chip) * 0.5f + grime * 0.2f;
             Color paint = Color.white * (0.82f + 0.18f * (1f - grime));
@@ -5408,7 +5413,7 @@ internal static class CmvrCaveKit
         {
             float n = TileFbm(u, v, 8, 4, 101);
             float pore = Worley(u, v, 40, 102, out _);
-            float pores = 1f - Mathf.SmoothStep(0.04f, 0.12f, pore);
+            float pores = 1f - MaskRamp(0.04f, 0.12f, pore);
             h = n * 0.6f - pores * 0.4f;
             float b = 0.3f + n * 0.14f - pores * 0.08f;
             c = new Color(b, b * 0.98f, b * 0.95f, 1f);
@@ -5448,7 +5453,7 @@ internal static class CmvrCaveKit
         // Cave shell (Particles/Lit multiplies the baked vertex-colour AO; Lit fallback ignores it).
         L.shellFloor = Pbr(track, "ShellFloor", L.gravel, new Color(0.95f, 0.92f, 0.88f), 0.65f, 0.32f, 1.4f, true);
         L.shellWet = Pbr(track, "ShellWetFloor", L.gravel, new Color(0.40f, 0.40f, 0.43f), 0.65f, 0.78f, 0.55f, true);
-        L.shellRib = Pbr(track, "ShellCoalRib", L.coal, Color.white, 0.55f, 0.42f, 1.4f, true);
+        L.shellRib = Pbr(track, "ShellCoalRib", L.coal, Color.white, 0.55f, 0.54f, 1.2f, true);
         L.shellRoof = Pbr(track, "ShellRoofRock", L.rock, Color.white, 0.5f, 0.25f, 1.4f, true);
 
         L.coalM = Pbr(track, "Coal", L.coal, Color.white, 1f, 0.42f, 1.2f, false);
@@ -5712,6 +5717,17 @@ internal static class CmvrCaveKit
 
         public Vector3 Inward(float lat) { Frame(); return lat >= 0f ? -rgt : rgt; }
 
+        // Bake metre-scale variation into the shell once. The normal maps carry fine detail.
+        Color RibTint(Vector3 p, float bedY, float ao)
+        {
+            float bed = Fbm3(new Vector3(p.x * 0.21f, bedY / strataBand, p.z * 0.21f), 2, seed + 101);
+            float runoff = Fbm3(new Vector3(p.x * 1.65f, p.y * 0.22f, p.z * 1.65f), 2, seed + 103);
+            float stain = MaskRamp(0.53f, 0.76f, runoff);
+            Color strata = Color.Lerp(new Color(0.57f, 0.61f, 0.67f), Color.white, MaskRamp(0.24f, 0.73f, bed));
+            return Color.Lerp(AoDeep, Color.white, ao) * strata
+                * Color.Lerp(Color.white, new Color(0.76f, 0.60f, 0.48f), stain);
+        }
+
         public Mesh Build(List<UnityEngine.Object> track, string name)
         {
             Frame();
@@ -5759,9 +5775,12 @@ internal static class CmvrCaveKit
                     wetQ[i, j] = wet;
                     float latAbs = Mathf.Abs(Vector3.Dot(p - origin - ax * s, rgt));
                     float ao = 1f - 0.55f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(halfWidth - 0.75f, halfWidth + 0.1f, latAbs));
-                    ao *= 0.9f + 0.1f * Fbm3(p * 2.1f, 2, seed + 41);
-                    ao *= 1f - 0.15f * wet;
-                    idx[i, j] = b.Vert(p, new Vector2(Vector3.Dot(p - origin, rgt), s), Color.Lerp(AoDeep, Color.white, ao));
+                    float dust = Fbm3(p * 0.87f, 3, seed + 41);
+                    float path = MaskRamp(0.1f, 0.44f, Mathf.Abs(latAbs - ballastHalfWidth - 0.46f + (dust - 0.5f) * 0.36f));
+                    float wear = ballastHalfWidth > 0f ? 1f - path : 0f;
+                    ao *= 1f - 0.22f * wet - 0.15f * wear;
+                    Color grit = Color.Lerp(new Color(0.60f, 0.63f, 0.69f), Color.white, MaskRamp(0.28f, 0.7f, dust));
+                    idx[i, j] = b.Vert(p, new Vector2(Vector3.Dot(p - origin, rgt), s + 0.22f * dust), Color.Lerp(AoDeep, Color.white, ao) * grit);
                     pos[i, j] = p;
                 }
                 // Right rib (bottom -> top), roof (right -> left), left rib (top -> bottom).
@@ -5772,13 +5791,13 @@ internal static class CmvrCaveKit
                     float dipR = 0.32f * Mathf.Sin(s * 0.53f + seed) + 0.14f * Mathf.Sin(s * 1.23f);
                     float dipL = 0.24f * Mathf.Sin(s * 0.43f - seed) + 0.17f * Mathf.Sin(s * 0.87f);
                     float aoR = ao * Mathf.Lerp(1f, 0.5f, Mathf.Pow(ribRr[k], 1.6f));
-                    idx[i, oR + k] = b.Vert(ribR[k], new Vector2(s * 0.79f, ribR[k].y + dipR), Color.Lerp(AoDeep, Color.white, aoR));
+                    idx[i, oR + k] = b.Vert(ribR[k], new Vector2(s * 0.79f, ribR[k].y + dipR), RibTint(ribR[k], ribR[k].y + dipR, aoR));
                     pos[i, oR + k] = ribR[k];
                     int kl = NW - 1 - k;
                     float aoL = Mathf.Lerp(0.5f, 1f, Mathf.SmoothStep(0f, 1f, ((float)kl / (NW - 1)) / 0.3f))
                               * Mathf.Lerp(0.72f, 1f, Mathf.SmoothStep(0f, 1f, (1f - (float)kl / (NW - 1)) / 0.2f))
                               * Mathf.Lerp(1f, 0.5f, Mathf.Pow(ribLr[kl], 1.6f));
-                    idx[i, oL + k] = b.Vert(ribL[kl], new Vector2(-s * 0.83f, ribL[kl].y + dipL), Color.Lerp(AoDeep, Color.white, aoL));
+                    idx[i, oL + k] = b.Vert(ribL[kl], new Vector2(-s * 0.83f, ribL[kl].y + dipL), RibTint(ribL[kl], ribL[kl].y + dipL, aoL));
                     pos[i, oL + k] = ribL[kl];
                 }
                 float arcR = (halfWidth + (crownY - shoulderY)) * 0.5f;
@@ -5791,7 +5810,9 @@ internal static class CmvrCaveKit
                     else if (k == NR - 1) p = ribL[NW - 1];
                     else p = RoofVertex(s, th, dTopR, dTopL, out rr, out edge);
                     float ao = Mathf.Lerp(0.6f, 1f, edge) * Mathf.Lerp(1f, 0.55f, Mathf.Pow(rr, 1.5f) * edge);
-                    idx[i, oF + k] = b.Vert(p, new Vector2(s, th * arcR), Color.Lerp(AoDeep, Color.white, ao));
+                    float shale = Fbm3(p * 0.74f, 2, seed + 107);
+                    ao *= 0.68f + 0.32f * MaskRamp(0.26f, 0.68f, shale);
+                    idx[i, oF + k] = b.Vert(p, new Vector2(s + 0.28f * shale, th * arcR), Color.Lerp(AoDeep, Color.white, ao));
                     pos[i, oF + k] = p;
                 }
             }
@@ -6064,7 +6085,12 @@ internal static class CmvrCaveKit
         int last = path.Count - 1;
         Sweep(b, 0, Circle(8, radius), true, path, Vector3.forward, false, true, Color.white,
               i => (tenon && i == last) ? new Vector2(0.55f, 1f) : new Vector2(1f - 0.06f * i / segs, 1f), 0.09f, seed);
-        return b.ToMesh(track, "HewnTimber_" + seed);
+        Mesh beam = b.ToMesh(track, "HewnTimber_" + seed);
+        Vector2[] uv = beam.uv;
+        Vector2 offset = new Vector2(Hash01(seed, 1, 114), Hash01(seed, 2, 114));
+        for (int i = 0; i < uv.Length; i++) uv[i] += offset;
+        beam.uv = uv;
+        return beam;
     }
 
     // Triangular hardwood wedge along local +Z: thick end at z = 0.
@@ -6259,8 +6285,8 @@ internal static class CmvrCaveKit
         main.duration = 4f;
         main.startLifetime = new ParticleSystem.MinMaxCurve(5f, 9f);
         main.startSpeed = new ParticleSystem.MinMaxCurve(0.01f, 0.06f);
-        main.startSize = new ParticleSystem.MinMaxCurve(0.008f, 0.026f);
-        main.startColor = new Color(1f, 0.92f, 0.78f, 0.55f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.004f, 0.017f);
+        main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.72f, 0.76f, 0.8f, 0.22f), new Color(1f, 0.92f, 0.78f, 0.5f));
         main.simulationSpace = ParticleSystemSimulationSpace.World;
         main.gravityModifier = 0.002f;
         main.maxParticles = maxParticles;
