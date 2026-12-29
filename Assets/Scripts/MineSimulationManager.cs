@@ -114,6 +114,7 @@ using UnityEngine.XR.ARFoundation;                    // ARSession / ARTrackedIm
 using UnityEngine.XR.ARSubsystems;                    // XRReferenceImageLibrary / RuntimeReferenceImageLibrary
 using TMPro;
 using CoalMineVR.Conveyor;
+using CoalMineVR.MineSim;
 
 public class MineSimulationManager : MonoBehaviour
 {
@@ -131,6 +132,12 @@ public class MineSimulationManager : MonoBehaviour
     [SerializeField] private float joystickRadius = 120f;
     [SerializeField] private bool useGyro = true;
     [SerializeField] private float gyroSensitivity = 1.0f;
+
+    [Header("Curved Tunnel")]
+    [Tooltip("On: the route winds through three bends. Leave this off until milestone T2 bends the mine itself. AR marker mode always uses the straight tunnel.")]
+    [SerializeField] private bool curvedTunnel = false;
+    [Tooltip("Turns the view with a bend while the trainee pushes forward and is not looking around. Not used in AR marker mode.")]
+    [SerializeField] private bool bendTurnHelp = true;
 
     [Header("Emergency Timing")]
     [SerializeField] private float oxygenSeconds = 60f; // gas-leak reaction window (floored at 60 s in code so old scene values can't shorten it)
@@ -166,12 +173,12 @@ public class MineSimulationManager : MonoBehaviour
     private bool hasArWalkOrigin;
 
     // ---------------------------------------------------------------- Layout constants (metres)
-    private const float DriftStartZ = -10f;
-    private const float DriftEndZ = 34.5f;     // drift meets the cross-cut here
+    private const float DriftStartZ = MinePath.StartZ;
+    private float DriftEndZ { get { return path.DriftEndZ; } }   // drift meets the cross-cut here
     private const float DriftHalfWidth = 2.5f;
     private const float RoofHeight = 3.4f;
     private const float WalkHalfWidth = 1.85f;
-    private const float XcutZ = 37f;           // centre line of the T-junction cross-cut
+    private float XcutZ { get { return path.XcutZ; } }           // centre line of the T-junction cross-cut
     private const float XcutHalfDepth = 2.5f;
     private const float XcutMinX = -18f;
     private const float XcutMaxX = 17.5f;
@@ -181,6 +188,7 @@ public class MineSimulationManager : MonoBehaviour
     private const float CollapseZ = 12.2f;
     private const float StationZ = 27f;
     private const float ShaftX = 15.2f;
+    private const float BratticeZ = 19.5f;
     private const float EyeHeight = 1.68f;
 
     // Floor space reserved for the coal conveyor on the right-hand side, and the walkway edge beside it.
@@ -189,6 +197,8 @@ public class MineSimulationManager : MonoBehaviour
     private const float ConveyorInnerX = 1.15f;
     private const float ConveyorOuterX = 2f;
     private const float ConveyorWalkMaxX = 0.85f;
+
+    private const float TurnHelpDegreesPerSecond = 45f;
 
     private const float GateRaisedY = 3.75f;
     private const float GateClosedY = 1.12f;
@@ -238,6 +248,9 @@ public class MineSimulationManager : MonoBehaviour
     private string outcomeReason = "";
     private bool survived;
 
+    // Route of the tunnel. Chosen once in Start, before the mine is built, and never changed after that.
+    private MinePath path = MinePath.Straight();
+
     // Camera / player
     private Camera cam;
     private Light capLamp;
@@ -278,6 +291,7 @@ public class MineSimulationManager : MonoBehaviour
     private Transform envRoot, staticRoot;
     private CoalConveyor conveyor;
     private readonly List<Light> roofLights = new List<Light>();
+    private readonly List<float> roofLightZ = new List<float>();   // mine z of each roof light
     private readonly List<Material> lampLensMats = new List<Material>();
     private Transform strataSlab;
     private GameObject soundingTape;
@@ -286,6 +300,7 @@ public class MineSimulationManager : MonoBehaviour
     private readonly List<Rigidbody> looseRocks = new List<Rigidbody>();
     private ParticleSystem dustBurst, gritFall, gasHaze, sparks, leftSmoke, slabDust;
     private readonly List<Light> beaconLights = new List<Light>();
+    private readonly List<float> beaconZ = new List<float>();      // mine z of each beacon
     private readonly List<Material> beaconMats = new List<Material>();
     private Transform brattice;
     private Transform cage, cageGate;
@@ -466,6 +481,10 @@ public class MineSimulationManager : MonoBehaviour
         // AR marker mode is chosen in the main menu (PlayerPrefs). Default = classic mode.
         arMarkerMode = PlayerPrefs.GetInt(UseMarkerPrefKey, 0) == 1;
 
+        // AR keeps the straight tunnel because the curved one needs about 14.5 x 12 m of real floor.
+        // A later fallback to classic mode must not choose again: the mine is already built for this route.
+        path = curvedTunnel && !arMarkerMode ? MinePath.Curved() : MinePath.Straight();
+
         // Active Trainee ID from the Mine Dispatch Console (shared with Scenario 02 and BackendSync).
         string fallbackId = string.IsNullOrEmpty(traineeId) ? "EMP-1042" : traineeId;
         traineeId = PlayerPrefs.GetString(TraineeIdPrefKey, fallbackId);
@@ -579,7 +598,7 @@ public class MineSimulationManager : MonoBehaviour
         if (FindAnyObjectByType<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
         basePos = new Vector3(0f, EyeHeight, -8f);
-        cam.transform.SetPositionAndRotation(basePos, Quaternion.identity);
+        cam.transform.SetPositionAndRotation(MineToWorld(basePos), MineToWorldRot(Quaternion.identity, basePos.z));
         cam.nearClipPlane = 0.05f;
         cam.farClipPlane = 120f;
         cam.fieldOfView = 68f;
@@ -1095,7 +1114,7 @@ public class MineSimulationManager : MonoBehaviour
             // first multiplied frame has a delta of 0 and cannot snap the view.
             arWalkOriginLocalPos = arCamera.transform.localPosition;
             hasArWalkOrigin = true;
-            basePos = WorldToMine(arCamera.transform.position);
+            basePos = WorldToMine(arCamera.transform.position, basePos.z);
         }
         yaw = Mathf.Atan2(anchorFwd.x, anchorFwd.z) * Mathf.Rad2Deg;
 
@@ -1164,7 +1183,7 @@ public class MineSimulationManager : MonoBehaviour
         }
 
         // basePos = mine-space position of the camera.
-        basePos = WorldToMine(arCamera.transform.position);
+        basePos = WorldToMine(arCamera.transform.position, basePos.z);
 
         // Yaw/pitch follow the physical camera heading so look-based logic stays correct.
         Vector3 fwd = arCamera.transform.forward;
@@ -1176,30 +1195,41 @@ public class MineSimulationManager : MonoBehaviour
     }
 
     // ---- coordinate helpers (mine-space <-> world) ---------------------------------------
+    // The path comes first, then envRoot while the mine is anchored to an AR marker.
     Vector3 MineToWorld(Vector3 minePos)
     {
-        if (!arAnchored || envRoot == null) return minePos;
-        return envRoot.TransformPoint(minePos);
+        Vector3 p = path.ToWorld(minePos);
+        if (!arAnchored || envRoot == null) return p;
+        return envRoot.TransformPoint(p);
     }
 
-    Quaternion MineToWorldRot(Quaternion mineRot)
+    // The heading depends on where along the tunnel the object stands, so its mine z is needed.
+    Quaternion MineToWorldRot(Quaternion mineRot, float mineZ)
     {
-        if (!arAnchored || envRoot == null) return mineRot;
-        return envRoot.rotation * mineRot;
+        Quaternion r = path.IsStraight ? mineRot : path.RotationAt(mineZ) * mineRot;
+        if (!arAnchored || envRoot == null) return r;
+        return envRoot.rotation * r;
     }
 
-    Vector3 WorldToMine(Vector3 worldPos)
+    // previousZ is the last known mine z of the same object. It keeps the result in the right bend.
+    Vector3 WorldToMine(Vector3 worldPos, float previousZ)
     {
-        if (!arAnchored || envRoot == null) return worldPos;
-        return envRoot.InverseTransformPoint(worldPos);
+        if (arAnchored && envRoot != null) worldPos = envRoot.InverseTransformPoint(worldPos);
+        return path.ToMine(worldPos, previousZ);
     }
 
     // Move a transform that was positioned in mine-space (as a child of envRoot) into world
-    // space at the equivalent mine-space point. Safe no-op in classic mode.
+    // space at the equivalent mine-space point. Safe no-op in classic mode on the straight route.
     void Place(Transform t, Vector3 minePos)
     {
         if (t == null) return;
         t.position = MineToWorld(minePos);
+    }
+
+    void Place(Transform t, Vector3 minePos, Quaternion mineRot)
+    {
+        if (t == null) return;
+        t.SetPositionAndRotation(MineToWorld(minePos), MineToWorldRot(mineRot, minePos.z));
     }
 
     // Move a logical "base position" (the player's mine-space position) - used by cinematics
@@ -2001,6 +2031,7 @@ public class MineSimulationManager : MonoBehaviour
         lampLensMats.Add(lens);
         Light l = PointLight("RoofLight", envRoot, pos + Vector3.down * 0.2f, TungstenWarm, 9.5f, 1.8f);
         roofLights.Add(l);
+        roofLightZ.Add(pos.z);
         dresser.Lamp(envRoot, pos, 3.26f, lens, l, TungstenWarm, glows, 0.38f);
     }
 
@@ -2295,7 +2326,7 @@ public class MineSimulationManager : MonoBehaviour
         Box("BratticeFrameTop", staticRoot, new Vector3(-1.95f, 2.95f, 19.5f), new Vector3(0.1f, 0.1f, 2.2f), mTimber);
         Box("BratticeFrameL", staticRoot, new Vector3(-1.95f, 1.5f, 18.4f), new Vector3(0.1f, 3f, 0.1f), mTimber);
         Box("BratticeFrameR", staticRoot, new Vector3(-1.95f, 1.5f, 20.6f), new Vector3(0.1f, 3f, 0.1f), mTimber);
-        brattice = Hardware("Brattice", root, new Vector3(-1.93f, 1.6f, 19.5f),
+        brattice = Hardware("Brattice", root, new Vector3(-1.93f, 1.6f, BratticeZ),
             Lit(new Color(0.55f, 0.46f, 0.31f), null, 1f, 0.03f)).transform;
         Sign("BratticeTag", staticRoot, new Vector3(-1.83f, 2.4f, 19.5f), Quaternion.Euler(0f, -90f, 0f), new Vector2(0.8f, 0.3f),
              new Color(0.95f, 0.85f, 0.1f), Color.black, "VENTILATION BRATTICE\nDO NOT DAMAGE", 0.9f);
@@ -2328,6 +2359,7 @@ public class MineSimulationManager : MonoBehaviour
             l.color = new Color(1f, 0.08f, 0.04f);
             l.shadows = LightShadows.None;
             beaconLights.Add(l);
+            beaconZ.Add(p.z);
             // Rotating-beacon scatter halo: brightness follows the live strobe (see UpdateEffects).
             beaconGlows.Add(dresser.Halo(envRoot, p, null, new Color(1f, 0.12f, 0.06f), glows, 0.55f, 1.1f, true));
         }
@@ -3251,6 +3283,7 @@ public class MineSimulationManager : MonoBehaviour
         // While the trainee is still scanning for the marker, ignore gameplay input.
         if (arMarkerMode && !arAnchored) return;
 
+        bool keyLook = false;
         Keyboard kb = Keyboard.current;
         if (kb != null)
         {
@@ -3264,8 +3297,11 @@ public class MineSimulationManager : MonoBehaviour
             if (kb.aKey.isPressed) strafe -= 1f;
             if (!arRigBuilt)
             {
-                if (kb.rightArrowKey.isPressed || kb.eKey.isPressed) yaw += 95f * dt;
-                if (kb.leftArrowKey.isPressed || kb.qKey.isPressed) yaw -= 95f * dt;
+                bool lookRight = kb.rightArrowKey.isPressed || kb.eKey.isPressed;
+                bool lookLeft = kb.leftArrowKey.isPressed || kb.qKey.isPressed;
+                if (lookRight) yaw += 95f * dt;
+                if (lookLeft) yaw -= 95f * dt;
+                keyLook = lookRight || lookLeft;
             }
             moveVec += new Vector2(strafe, fwd);
             if ((kb.fKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame) && focused != null)
@@ -3308,7 +3344,11 @@ public class MineSimulationManager : MonoBehaviour
             }
             else
             {
-                basePos = ClampToWalkable(basePos + delta);
+                Vector3 next = ClampToWalkable(path.Move(basePos, delta));
+                bool looking = keyLook || (lookTouchId >= 0 && lookDragged) || (mouseHeld && mouseDragged);
+                if (bendTurnHelp && moveVec.y > 0.1f && !looking)
+                    yaw += path.TurnBetween(basePos.z, next.z, TurnHelpDegreesPerSecond * dt);
+                basePos = next;
                 bobPhase += dt * speed * 3.4f * moveVec.magnitude;
             }
         }
@@ -3540,7 +3580,7 @@ public class MineSimulationManager : MonoBehaviour
         shake = Mathf.MoveTowards(shake, 0f, dt * 0.3f);
         Vector3 bob = moving ? new Vector3(Mathf.Cos(bobPhase * 0.5f) * 0.018f, Mathf.Sin(bobPhase) * 0.032f, 0f) : Vector3.zero;
         Vector3 sh = Random.insideUnitSphere * (shake + hyp * 0.02f);
-        cam.transform.position = basePos + Vector3.up * heightOffset + Quaternion.Euler(0f, yaw, 0f) * bob + sh;
+        cam.transform.position = MineToWorld(basePos) + Vector3.up * heightOffset + Quaternion.Euler(0f, yaw, 0f) * bob + sh;
     }
 
     // =====================================================================================
@@ -3816,11 +3856,13 @@ public class MineSimulationManager : MonoBehaviour
     IEnumerator InstallTemporarySupport()
     {
         Transform root = strataSlab.parent;
-        Vector3 basePt = new Vector3(0.25f, 0f, SlabZ);
+        Vector3 mineA = new Vector3(-0.2f, 0f, SlabZ), mineB = new Vector3(0.8f, 0f, SlabZ + 0.1f);
         float topY = RoofHeight - 0.26f;
-        GameObject propA = Prim(PrimitiveType.Cylinder, "TempProp", root, basePt + new Vector3(-0.45f, 0f, 0f), new Vector3(0.19f, 0.01f, 0.19f), mTimber);
-        GameObject propB = Prim(PrimitiveType.Cylinder, "TempProp", root, basePt + new Vector3(0.55f, 0f, 0.1f), new Vector3(0.19f, 0.01f, 0.19f), mTimber);
-        GameObject header = Box("TempHeader", root, new Vector3(0.3f, topY + 0.04f, SlabZ + 0.05f), new Vector3(1.6f, 0.1f, 0.24f), mTimber);
+        // Built during the drill, so these go through the helpers instead of using mine coordinates directly.
+        Quaternion rot = MineToWorldRot(Quaternion.identity, SlabZ);
+        GameObject propA = Prim(PrimitiveType.Cylinder, "TempProp", root, MineToWorld(mineA), new Vector3(0.19f, 0.01f, 0.19f), mTimber, rot);
+        GameObject propB = Prim(PrimitiveType.Cylinder, "TempProp", root, MineToWorld(mineB), new Vector3(0.19f, 0.01f, 0.19f), mTimber, rot);
+        GameObject header = Box("TempHeader", root, MineToWorld(new Vector3(0.3f, topY + 0.04f, SlabZ + 0.05f)), new Vector3(1.6f, 0.1f, 0.24f), mTimber, rot);
         header.SetActive(false);
         float t = 0f;
         while (t < 1f)
@@ -3828,12 +3870,10 @@ public class MineSimulationManager : MonoBehaviour
             t += Time.deltaTime / 0.9f;
             float h = Mathf.Lerp(0.01f, topY, Mathf.SmoothStep(0f, 1f, t));
             propA.transform.localScale = new Vector3(0.19f, h * 0.5f, 0.19f);
-            // h is a mine-space height: convert world -> mine, set y, convert back (no-op in classic mode).
-            Vector3 mineA = WorldToMine(propA.transform.position);
-            propA.transform.position = MineToWorld(new Vector3(mineA.x, h * 0.5f, mineA.z));
+            // h is a mine-space height.
+            Place(propA.transform, new Vector3(mineA.x, h * 0.5f, mineA.z));
             propB.transform.localScale = new Vector3(0.19f, h * 0.5f, 0.19f);
-            Vector3 mineB = WorldToMine(propB.transform.position);
-            propB.transform.position = MineToWorld(new Vector3(mineB.x, h * 0.5f, mineB.z));
+            Place(propB.transform, new Vector3(mineB.x, h * 0.5f, mineB.z));
             yield return null;
         }
         header.SetActive(true);
@@ -3846,7 +3886,7 @@ public class MineSimulationManager : MonoBehaviour
         Vector3 from = strataSlab.position;              // already world-space
         Quaternion r0 = strataSlab.rotation;             // already world-space
         Vector3 to = MineToWorld(new Vector3(0.85f, 0.12f, SlabZ + 0.2f));
-        Quaternion r1 = MineToWorldRot(Quaternion.Euler(6f, 25f, 14f));
+        Quaternion r1 = MineToWorldRot(Quaternion.Euler(6f, 25f, 14f), SlabZ + 0.2f);
         Play(clipSnap, 1f);
         float t = 0f;
         while (t < 1f)
@@ -3939,7 +3979,7 @@ public class MineSimulationManager : MonoBehaviour
 
         if (gritFall != null)
         {
-            Vector3 gritMine = WorldToMine(cam.transform.position); // falls just in front of the miner
+            Vector3 gritMine = WorldToMine(cam.transform.position, basePos.z); // falls just in front of the miner
             Place(gritFall.transform, new Vector3(gritMine.x, RoofHeight - 0.05f, gritMine.z - 1f));
             gritFall.Play();
         }
@@ -3948,7 +3988,10 @@ public class MineSimulationManager : MonoBehaviour
         yield return new WaitForSeconds(1.0f);
         Play(clipCreak, 1f);
         shake = 0.09f;
-        StartCoroutine(FlickerLights(roofLights.FindAll(l => Mathf.Abs(WorldToMine(l.transform.position).z - CollapseZ) < 7f), 1.2f, false));
+        List<Light> nearFall = new List<Light>();
+        for (int i = 0; i < roofLights.Count; i++)
+            if (Mathf.Abs(roofLightZ[i] - CollapseZ) < 7f) nearFall.Add(roofLights[i]);
+        StartCoroutine(FlickerLights(nearFall, 1.2f, false));
         yield return new WaitForSeconds(0.9f);
         Play(clipSnap, 1f);
         shake = 0.14f;
@@ -3961,7 +4004,7 @@ public class MineSimulationManager : MonoBehaviour
         Vibrate();
         for (int i = 0; i < roofLights.Count; i++)
         {
-            if (Mathf.Abs(WorldToMine(roofLights[i].transform.position).z - CollapseZ) < 4.5f)
+            if (Mathf.Abs(roofLightZ[i] - CollapseZ) < 4.5f)
             {
                 roofLights[i].intensity = 0f;
                 SetLens(i, false);
@@ -4212,9 +4255,10 @@ public class MineSimulationManager : MonoBehaviour
         if (smokeMaze == null || !smokeMaze.isActiveAndEnabled) return false;
 
         smokeMaze.SetCamera(cam);
-        smokeMaze.SetEscapeHeading(MineToWorldRot(Quaternion.identity) * Vector3.forward);
+        smokeMaze.SetEscapeHeading(MineToWorldRot(Quaternion.identity, basePos.z) * Vector3.forward);
 
         // Drift AABB between the fall and the cross-cut, in world space (AR marker mode included).
+        // On the curved route one box cannot follow the bends: T2 replaces it with local limits.
         float hx = DriftHalfWidth - 0.3f;
         float z0 = CollapseZ + 2f, z1 = XcutZ + XcutHalfDepth;
         Bounds b = new Bounds(MineToWorld(new Vector3(-hx, 0.2f, z0)), Vector3.zero);
@@ -4279,7 +4323,7 @@ public class MineSimulationManager : MonoBehaviour
 
         // Step into the centre of the cage, turn to face the landing.
         Vector3 p0 = basePos, p1 = new Vector3(ShaftX + 0.1f, EyeHeight, XcutZ);
-        float y0 = yaw, y1 = -90f, pt0 = pitch;
+        float y0 = yaw, y1 = path.YawAt(XcutZ) - 90f, pt0 = pitch;
         float t = 0f;
         while (t < 1f)
         {
@@ -4323,7 +4367,7 @@ public class MineSimulationManager : MonoBehaviour
             t += Time.deltaTime;
             float e = Mathf.SmoothStep(0f, 1f, t / rideTime);
             float y = e * rise;
-            Place(cage, new Vector3(ShaftX, y, XcutZ));
+            Place(cage, new Vector3(ShaftX, y, XcutZ), Quaternion.identity);
             heightOffset = y;
             shake = Mathf.Max(shake, 0.006f);
             if (winchSrc != null) winchSrc.pitch = 0.85f + 0.3f * Mathf.Sin(Mathf.PI * t / rideTime);
@@ -4402,7 +4446,7 @@ public class MineSimulationManager : MonoBehaviour
             if (alarmActive)
             {
                 float spin = time * 300f + i * 90f;
-                l.transform.rotation = MineToWorldRot(Quaternion.Euler(12f, spin, 0f));
+                l.transform.rotation = MineToWorldRot(Quaternion.Euler(12f, spin, 0f), beaconZ[i]);
                 float face = Mathf.Abs(Mathf.Sin(spin * Mathf.Deg2Rad));
                 SetMatColor(beaconMats[i], new Color(0.35f + 0.65f * face, 0.04f, 0.02f));
                 if (i < beaconGlows.Count) beaconGlows[i].haloAlpha = 0.18f + 0.5f * face;
@@ -4428,11 +4472,11 @@ public class MineSimulationManager : MonoBehaviour
         hypoxiaDim.color = new Color(0.02f, 0f, 0f, Mathf.Clamp01(dim));
 
         if (brattice != null && gasStarted)
-            brattice.rotation = MineToWorldRot(Quaternion.Euler(Mathf.Sin(time * 7f) * 6f, Mathf.Sin(time * 3.1f) * 10f, 24f + Mathf.Sin(time * 5.3f) * 12f));
+            brattice.rotation = MineToWorldRot(Quaternion.Euler(Mathf.Sin(time * 7f) * 6f, Mathf.Sin(time * 3.1f) * 10f, 24f + Mathf.Sin(time * 5.3f) * 12f), BratticeZ);
 
         if (gritFall != null && phase == Phase.StrataFailure)
         {
-            Vector3 gritMine = WorldToMine(cam.transform.position);
+            Vector3 gritMine = WorldToMine(cam.transform.position, basePos.z);
             Place(gritFall.transform, new Vector3(gritMine.x, RoofHeight - 0.05f, gritMine.z - 0.5f));
         }
 
@@ -4904,6 +4948,12 @@ public class MineSimulationManager : MonoBehaviour
     //  EDITOR DEVELOPER PANEL
     // =====================================================================================
 #if UNITY_EDITOR
+    // Jumps 2 to 4 keep the current view on the straight route. In a bend that would face a wall.
+    void DevFaceInbye()
+    {
+        if (!path.IsStraight) yaw = path.YawAt(basePos.z);
+    }
+
     void OnGUI()
     {
         if (Event.current != null && Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.F12)
@@ -4913,28 +4963,31 @@ public class MineSimulationManager : MonoBehaviour
         GUILayout.BeginArea(new Rect(Screen.width - 260, Screen.height * 0.35f, 250, 280), GUI.skin.box);
         GUILayout.Label("DEV  |  " + phase + "  |  z " + basePos.z.ToString("0.0") + "  x " + basePos.x.ToString("0.0"));
         GUILayout.Label("Pts " + SafetyPoints().ToString("0") + "  |  O2 " + gasTimer.ToString("0.0") + "s  |  " + FormatTime(elapsed));
-        if (GUILayout.Button("1  Strata sounding (stand at barrier)")) { basePos = new Vector3(0f, EyeHeight, SoundingGateZ - 0.3f); yaw = 0f; pitch = -35f; }
+        if (GUILayout.Button("1  Strata sounding (stand at barrier)")) { basePos = new Vector3(0f, EyeHeight, SoundingGateZ - 0.3f); yaw = path.YawAt(basePos.z); pitch = -35f; }
         if (GUILayout.Button("2  Skip to cave-in") && !caveInStarted)
         {
             if (!soundingDone) { Record(0, true, PointsPerCheck, "[DEV] skipped"); CompleteSounding(); }
             basePos = new Vector3(0f, EyeHeight, CaveTriggerZ + 0.1f);
+            DevFaceInbye();
         }
         if (GUILayout.Button("3  Skip to gas leak") && !gasStarted && !decisionOpen)
         {
             if (!soundingDone) { Record(0, true, PointsPerCheck, "[DEV] skipped"); CompleteSounding(); }
             Record(1, true, PointsPerCheck, "[DEV] skipped");
             basePos = new Vector3(0f, EyeHeight, CaveTriggerZ + 0.5f);
+            DevFaceInbye();
             StartCoroutine(GasSequence());
         }
         if (GUILayout.Button("4  Don self-rescuer") && gasStarted && !maskOn)
         {
             basePos = new Vector3(0.8f, EyeHeight, StationZ - 1.2f);
+            DevFaceInbye();
             StartCoroutine(DonRespirator());
         }
         if (GUILayout.Button("5  Teleport to T-junction") && maskOn && phase == Phase.Wayfinding)
-        { basePos = new Vector3(0f, EyeHeight, XcutZ - 1.2f); yaw = 0f; pitch = 0f; }
+        { basePos = new Vector3(0f, EyeHeight, XcutZ - 1.2f); yaw = path.YawAt(basePos.z); pitch = 0f; }
         if (GUILayout.Button("6  Teleport to shaft landing") && maskOn && phase == Phase.Wayfinding)
-        { basePos = new Vector3(ShaftX - 2.5f, EyeHeight, XcutZ); yaw = 90f; pitch = 0f; }
+        { basePos = new Vector3(ShaftX - 2.5f, EyeHeight, XcutZ); yaw = path.YawAt(basePos.z) + 90f; pitch = 0f; }
         if (GUILayout.Button("Show debrief now")) { survived = maskOn; outcomeReason = "[DEV] Debrief forced."; ShowDebrief(); }
         GUILayout.EndArea();
     }
