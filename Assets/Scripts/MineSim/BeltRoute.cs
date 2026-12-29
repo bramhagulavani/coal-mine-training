@@ -36,6 +36,7 @@ namespace CoalMineVR.MineSim
         private readonly MinePath path;
         private readonly List<Stretch> stretches = new List<Stretch>();
         private readonly float[] borders, borderZ;
+        private readonly Vector2[] low, high;       // world x and z of the belt centre in each section
 
         public float FromZ { get; }
         public float ToZ { get; }
@@ -69,6 +70,20 @@ namespace CoalMineVR.MineSim
             borderZ = cuts.ToArray();
             borders = new float[borderZ.Length];
             for (int i = 0; i < borders.Length; i++) borders[i] = DistanceAt(borderZ[i]);
+
+            low = new Vector2[Sections];
+            high = new Vector2[Sections];
+            for (int i = 0; i < Sections; i++)
+            {
+                low[i] = Vector2.positiveInfinity;
+                high[i] = Vector2.negativeInfinity;
+                foreach (float at in Steps(borders[i], borders[i + 1]))
+                {
+                    Vector3 world = ToWorld(new Vector3(0f, 0f, at));
+                    low[i] = Vector2.Min(low[i], new Vector2(world.x, world.z));
+                    high[i] = Vector2.Max(high[i], new Vector2(world.x, world.z));
+                }
+            }
         }
 
         // ------------------------------------------------------------------
@@ -85,10 +100,12 @@ namespace CoalMineVR.MineSim
             return i;
         }
 
-        /// <summary>Metres of tunnel between a mine z and a section, zero beside it.</summary>
-        public float GapTo(int section, float z)
+        /// <summary>True when the rock leaves a view of any part of a section. The coal and the ends of the belt stick out a little.</summary>
+        public bool InSight(int section, SightLines sight)
         {
-            return Mathf.Max(0f, Mathf.Max(borderZ[section] - z, z - borderZ[section + 1]));
+            const float margin = 0.75f;
+            Vector2 room = Vector2.one * margin;
+            return sight.Sees(borderZ[section] - margin, borderZ[section + 1] + margin, low[section] - room, high[section] + room);
         }
 
         // ------------------------------------------------------------------

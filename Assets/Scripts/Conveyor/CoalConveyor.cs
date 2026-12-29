@@ -1107,11 +1107,6 @@ namespace CoalMineVR.Conveyor
         private const float RebuildDelay = 0.25f;
         private const float DustPerSecond = 9f;
         private const float PoolBeltLength = 16.5f;     // belt length that Maximum Pieces is meant for
-        /// <summary>
-        /// Sections further away than this along the tunnel are not drawn. The longest free view of the belt is
-        /// 39.5 m, from the walk-in across the first bend, so no section appears or disappears in view.
-        /// </summary>
-        internal const float Reach = 40f;
         private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
         private static readonly Color LensOn = new Color(1f, 0.86f, 0.6f), LensOff = new Color(0.12f, 0.11f, 0.1f); // same as the roof lamps
 
@@ -1150,6 +1145,7 @@ namespace CoalMineVR.Conveyor
         private List<Renderer>[] sectionParts;
         private bool[] sectionShown;
         private Vector3 trainee;
+        private SightLines sight;   // null until the first frame: everything is shown
 
         private AudioSource sound;
         private float lampPower = 1f;
@@ -1227,11 +1223,17 @@ namespace CoalMineVR.Conveyor
             drive.EmergencyStop();
         }
 
-        /// <summary>Position of the trainee in mine space. Needed every frame when the belt follows a path.</summary>
-        public void TraineeAt(Vector3 mine)
+        /// <summary>
+        /// Position of the trainee in mine space and the visible part of the mine. Needed every frame when the belt
+        /// follows a path, after the camera has moved: the coal is drawn here, so it always fits the picture.
+        /// </summary>
+        public void TraineeAt(Vector3 mine, SightLines view)
         {
             trainee = mine;
-            if (route != null) ShowNearSections(false);
+            sight = view;
+            if (route == null) return;
+            ShowSectionsInSight(false);
+            if (isActiveAndEnabled) batches.Draw();
         }
 
         private void Update()
@@ -1253,7 +1255,6 @@ namespace CoalMineVR.Conveyor
             UpdateDust(loadingDust);
             UpdateDust(dischargeDust);
             UpdateLamps(deltaTime);
-            if (batches != null) batches.Draw();
         }
 
         private void OnDestroy()
@@ -1305,12 +1306,12 @@ namespace CoalMineVR.Conveyor
             }
         }
 
-        private void ShowNearSections(bool force)
+        private void ShowSectionsInSight(bool force)
         {
             bool changed = force;
             for (int i = 0; i < sectionShown.Length; i++)
             {
-                bool near = route.GapTo(i, trainee.z) + Mathf.Max(0f, Mathf.Abs(trainee.x) - route.Side) < Reach;
+                bool near = sight == null || route.InSight(i, sight);
                 if (near == sectionShown[i] && !force) continue;
                 sectionShown[i] = near;
                 changed = true;
@@ -1431,7 +1432,7 @@ namespace CoalMineVR.Conveyor
             sectionParts[0].AddRange(tail.GetComponentsInChildren<Renderer>());
             sectionParts[body.Segments - 1].AddRange(head.GetComponentsInChildren<Renderer>());
             sectionShown = new bool[body.Segments];
-            ShowNearSections(true);
+            ShowSectionsInSight(true);
         }
 
         /// <summary>Parent for the parts at one end. Their positions are measured along the belt, and both ends lie on a straight.</summary>

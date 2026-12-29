@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using UnityEngine;
+using TMPro;
 using CoalMineVR.MineSim;
 
 /// <summary>
 /// The parts of the Scenario 1 mine that exist only on the curved route: the bend pass, the floor collider,
-/// the gas haze sections, the light switching and the dressing of the long walk to the junction.
+/// the gas haze sections, the light switching, the drawing by section and the dressing of the long walk to the
+/// junction.
 /// The straight tunnel does not use anything in this file except the empty group scopes.
 /// </summary>
 public partial class MineSimulationManager
@@ -20,6 +22,7 @@ public partial class MineSimulationManager
 
     private MineBender bender;
     private TunnelLights tunnelLights;          // null on the straight route
+    private TunnelView tunnelView;              // null on the straight route
     private readonly List<ParticleSystem> gasHazeSections = new List<ParticleSystem>();
 
     // ---------------------------------------------------------------- Bend pass
@@ -42,6 +45,74 @@ public partial class MineSimulationManager
         bender.Anchor(staticRoot.Find("CrossCutShell"), XcutZ);
 
         bender.Apply(envRoot);
+    }
+
+    // ---------------------------------------------------------------- Drawing by section
+    // Joins the small static meshes of each section and registers everything that the rock can hide. The
+    // conveyor hides its own sections with the same view. Particles and objects made during the drill are not
+    // registered and are always drawn.
+    void BuildTunnelView()
+    {
+        tunnelView = new TunnelView(path);
+        SectionMerger merger = new SectionMerger(runtimeAssets);
+        HashSet<Renderer> done = new HashSet<Renderer>();
+
+        // The rock shell and the ballast already are one mesh per piece. Longer pieces would show edges in the lamp light.
+        List<MeshRenderer> props = new List<MeshRenderer>();
+        foreach (MeshRenderer mr in staticRoot.GetComponentsInChildren<MeshRenderer>())
+            if (mr.name != "IntakeDriftShell" && mr.name != "CrossCutShell" && mr.name != "Ballast" && mr.GetComponent<TMP_Text>() == null) props.Add(mr);
+        merger.Merge(staticRoot, props, DrawSection, true, (made, corners) =>
+        {
+            tunnelView.Add(made, corners);
+            done.Add(made);
+        });
+
+        // Units that move as a whole. Their materials can change during the drill, so equal ones stay separate.
+        MergeUnit(merger, cage, cageGate);
+        MergeUnit(merger, cageGate);
+        MergeUnit(merger, soundingTape.transform);
+        MergeUnit(merger, strataSlab);
+
+        foreach (Transform rock in rubble) AddTraveller(rock, done);
+        foreach (Rigidbody rock in looseRocks) AddTraveller(rock.transform, done);
+        foreach (MeshRenderer mr in envRoot.GetComponentsInChildren<MeshRenderer>(true))
+            if (!merger.IsGone(mr) && !done.Contains(mr))
+                tunnelView.Add(mr, mr.transform.IsChildOf(staticRoot) ? 0f : TunnelView.LooseMargin);
+        tunnelView.Update(MineToWorld(basePos));
+    }
+
+    // Sections are 6 m long with a roof lamp in the middle, like the long pieces of the mine. Near a lamp that is
+    // not a roof lamp they are half as long, because URP lights an object with four lamps at most. The junction block
+    // is divided across the drift, and the shaft by height, with a shaft lamp in the middle of each part.
+    int DrawSection(MeshRenderer mr)
+    {
+        const int block = 100, shaft = 200;
+        const float shaftLampSpacing = 9f, extraLampReach = 6f;
+        Vector3 at = tunnelView.Sight.Locate(mr.transform.TransformPoint(mr.GetComponent<MeshFilter>().sharedMesh.bounds.center));
+        if (at.z < path.DriftEndZ)
+        {
+            int half = Mathf.FloorToInt((at.z - MinePath.StartZ) / MineBender.PieceLength * 2f);
+            foreach (float lamp in new[] { RefugeZ, RouteMarkerZ })
+                if (Mathf.Abs(at.z - lamp) < extraLampReach) return half;
+            return half & ~1;
+        }
+        if (at.y > RoofHeight) return shaft + Mathf.RoundToInt(at.y / shaftLampSpacing);
+        return block + Mathf.RoundToInt(at.x / MineBender.PieceLength);
+    }
+
+    void MergeUnit(SectionMerger merger, Transform unit, Transform except = null)
+    {
+        List<MeshRenderer> parts = new List<MeshRenderer>();
+        foreach (MeshRenderer mr in unit.GetComponentsInChildren<MeshRenderer>())
+            if ((except == null || !mr.transform.IsChildOf(except)) && mr.name != "HoistRope" && mr.GetComponent<TMP_Text>() == null) parts.Add(mr);
+        merger.Merge(unit, parts, _ => 0, false);
+    }
+
+    void AddTraveller(Transform rock, HashSet<Renderer> done)
+    {
+        MeshRenderer mr = rock.GetComponent<MeshRenderer>();
+        tunnelView.AddTraveller(mr);
+        done.Add(mr);
     }
 
     void BuildCurvedDriftFloor()

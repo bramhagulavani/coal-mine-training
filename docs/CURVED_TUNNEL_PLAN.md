@@ -72,7 +72,7 @@ Git
 - Do not stage `.vscode/`, `OpenXR Package Settings.asset`, `Changes_After_Dec12_2026.md` or `DIPEX_2027_Project_Dossier.md`.
 
 Files
-- Allowed to change: `MineSimulationManager.cs`, `SmokeMazeController.cs` (only what the bends need), `CoalConveyor.cs` (following the path, and drawing its coal with instancing), and new files.
+- Allowed to change: `MineSimulationManager.cs`, `SmokeMazeController.cs` (only what the bends need), `CoalConveyor.cs` (following the path, drawing its coal with instancing, and hiding its sections with the rest of the mine), and new files.
 - `BlastingSimulationManager.cs`, `Assets/Scripts/ArInspection/`, `BackendSync.cs`, `MainMenuController.cs`, `Assets/Scripts/Scenarios/` and `TrainerDashboard/` stay unchanged. You may call `ScenarioQuality`.
 - `CmvrCaveKit` is also used by Scenario 2 and Scenarios 03 to 05. Changes there must be additive, and existing calls must produce the same meshes.
 - Put new code in small files under `Assets/Scripts/MineSim/`. The manager already has about 6,700 lines. Search the project for each new class name first; `MineTunnel` is already taken.
@@ -143,6 +143,32 @@ Tests: no vertex of a prop lies inside the walking space unless it did before, n
 - The motor sound comes from the nearest point of the belt, not from one place 70 m away. Dust stays at both ends only.
 - Extend the conveyor self-test: spacing in both bends, seating, equal speed, constant pool, recycling at the new end, no contact with signs, cabinet, arches or pillars, and a free corner at the junction.
 
+### T2C: draw calls
+
+Performance only, before T3 adds detail. No new visuals. The hiding of tunnel sections was part of T5 and moved here.
+
+- This milestone changes only the curved route. AR marker mode and the straight tunnel keep static batching and today's drawing.
+- Explain where the 2,146 estimated draw calls come from, by object group and material, and compare the estimate with measurements in Unity.
+- Draw only what the trainee can see. Work it out from the distance along the path and the bends, for the real camera position in the frame that is being drawn. Nothing may appear or vanish in view, including during the roof fall, the blackout, the smoke maze, the cage ride and the developer jumps.
+- The drill uses `enabled` and `SetActive` for its own effects. Hide with `Renderer.forceRenderingOff`, so that the two never disturb each other. An object that is not registered is always drawn.
+- Join small static objects that share a material within a section into one mesh. Keep the rock shell and the ballast in their 3 m pieces, because longer pieces show edges in the lamp light. Sections near an extra lamp are 3 m long instead of 6 m, because URP lights an object with four lamps at most on the phone.
+- Aim for about 150 draw calls in view, or say what can be reached and why.
+- Self-test: walk the whole route, follow lines of sight to the rock in every direction, and check that nothing they reach is hidden.
+
+Result, estimated outside Unity for High and one eye, landscape phone, without particles and interface:
+
+| Place, looking ahead | Draw calls before | after | Triangles before | after |
+|---|---|---|---|---|
+| Start, z -8 | 1,315 | 111 | 191,967 | 55,873 |
+| Second straight, z 14 | 1,173 | 182 | 207,138 | 101,321 |
+| Middle of the left bend, z 36 | 1,172 | 228 | 223,562 | 126,792 |
+| Middle of the last bend, z 60 | 313 | 139 | 80,917 | 64,079 |
+| Before the junction, z 84 | 104 | 44 | 28,520 | 33,396 |
+| Mean of 324 views | 780 | 118 | 138,001 | 69,026 |
+| Worst of 324 views | 2,230 | 364 | 321,086 | 215,531 |
+
+About 150 is reached in most views, but not on the long straight and across the bends. Five to eight sections are in sight there, and each needs one draw call per material: four for every 3 m of rock, up to nine for the conveyor and about fifteen for everything else. Further savings need fewer materials, not fewer objects. T3 should therefore put new small objects through `SectionMerger`, register them with `TunnelView`, and share materials.
+
 ### T3: textures, materials and instancing
 
 - Procedural textures: extend the generators in `CmvrCaveKit` through new functions. Rock strata, wet floor, rust, scratched paint, dust. Give each surface height-based normals and smoothness. Hide repetition with a second, larger pattern. Generate at load time, 1024 pixels at most in High and 512 in Low, and measure the added load time.
@@ -162,7 +188,7 @@ Tests: no vertex of a prop lies inside the walking space unless it did before, n
 ### T5: performance and final check
 
 - Target on the S24 FE: 60 fps. Aim for about 150 draw calls and 300,000 triangles in view, or explain why Scenario 1 cannot reach it and what it reaches.
-- Use the bends: draw only the tunnel sections near the trainee, with one extra section on each side. A section must never appear or vanish in view.
+- Hiding the tunnel sections behind the rock moved to T2C. Check that objects added in T3 and T4 are hidden with their sections too.
 - High and Low use the saved `ScenarioQuality` choice. Phones start in Low.
 - Check that nothing is left behind after entering and leaving Scenario 1 three times.
 - Write `docs/CURVED_TUNNEL_REPORT.md` with what was built, settings, tests, known limits and a phone checklist.

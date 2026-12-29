@@ -1907,15 +1907,20 @@ public partial class MineSimulationManager : MonoBehaviour
 
         // Merge all static meshes that share materials -> far fewer draw calls on mobile.
         // TextMeshPro meshes are rebuilt at runtime, so they are excluded from the batch.
-        List<GameObject> batch = new List<GameObject>();
-        foreach (MeshRenderer mr in staticRoot.GetComponentsInChildren<MeshRenderer>())
-            if (mr.GetComponent<TMP_Text>() == null) batch.Add(mr.gameObject);
-        StaticBatchingUtility.Combine(batch.ToArray(), staticRoot.gameObject);
+        // The curved route joins its meshes section by section instead, and hides what the rock covers.
+        if (path.IsStraight)
+        {
+            List<GameObject> batch = new List<GameObject>();
+            foreach (MeshRenderer mr in staticRoot.GetComponentsInChildren<MeshRenderer>())
+                if (mr.GetComponent<TMP_Text>() == null) batch.Add(mr.gameObject);
+            StaticBatchingUtility.Combine(batch.ToArray(), staticRoot.gameObject);
+        }
+        else BuildTunnelView();
 
         // Under envRoot, not staticRoot: the belt moves, so it must stay out of the static batch.
         conveyor = CoalConveyor.Create(envRoot, new ConveyorSpace(ConveyorStartZ, ConveyorEndZ, ConveyorInnerX, ConveyorOuterX),
                                        () => conveyorSettings, lib, GetParticleMaterial(), cam.transform, path.IsStraight ? null : path);
-        conveyor.TraineeAt(basePos);
+        conveyor.TraineeAt(basePos, tunnelView == null ? null : tunnelView.Sight);
         if (conveyorSettings.runAtStart) conveyor.StartAtFullSpeed();
 
         // Floating coal-dust motes hanging in the cap-lamp beam.
@@ -4970,7 +4975,8 @@ public partial class MineSimulationManager : MonoBehaviour
             capLamp.transform.rotation = capLampRot * sway;
         }
         if (tunnelLights != null) tunnelLights.Update(basePos);
-        if (conveyor != null) conveyor.TraineeAt(basePos);
+        if (tunnelView != null) tunnelView.Update(cam.transform.position);
+        if (conveyor != null) conveyor.TraineeAt(basePos, tunnelView == null ? null : tunnelView.Sight);
         glows.Update(cam, 1f);
         if (dustMotes != null && dustMotes.transform.parent != cam.transform)
             dustMotes.transform.SetParent(cam.transform, false);

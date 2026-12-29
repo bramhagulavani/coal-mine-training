@@ -6,10 +6,10 @@ namespace CoalMineVR.MineSim.Editor
 {
     /// <summary>
     /// Checks the route of the Scenario 1 tunnel without a scene: positions, joins, conversions, walking and the
-    /// bend pass, which gets a plain test tube instead of the mine.
+    /// bend pass, which gets a plain test tube instead of the mine. TunnelViewSelfTest.cs adds what is drawn.
     /// It cannot judge how the walk feels or looks.
     /// </summary>
-    public static class CurvedTunnelSelfTest
+    public static partial class CurvedTunnelSelfTest
     {
         private const float TunnelHalfWidth = 2.9f;     // rock surface at its widest
         private const float WalkHalfWidth = 1.85f;      // walking limit in the drill
@@ -47,6 +47,7 @@ namespace CoalMineVR.MineSim.Editor
             foreach ((string, bool, string) result in Clearance(curved)) yield return result;
             foreach ((string, bool, string) result in BendPass(curved)) yield return result;
             yield return FloorCover(curved);
+            foreach ((string, bool, string) result in Drawing(curved)) yield return result;
             yield return StraightIsUnchanged(MinePath.Straight());
         }
 
