@@ -17,10 +17,10 @@ Check these before you rely on them. Line numbers may have moved.
 - Unity 6000.5.10f1, URP 17.5, Android ARM64, IL2CPP, new Input System. Test phone: Samsung Galaxy S24 FE.
 - Everything is placed in "mine space": x is sideways (right is +x), y is up, z is distance along the tunnel. `basePos` is the trainee in mine space.
 - `MineToWorld`, `MineToWorldRot`, `WorldToMine` and `Place` already convert between mine space and the world. Today they do nothing outside AR marker mode.
-- All drill logic compares `basePos.z` with constants: sounding gate 4.3, slab 6.4, roof fall 12.2, fall trigger 15.5, self-rescuer 27, drift end 34.5, cross-cut 37. Conveyor: z 8 to 24.5.
+- All drill logic compares `basePos.z` with constants: sounding gate 4.3, slab 6.4, roof fall 12.2, fall trigger 15.5, self-rescuer 27, drift end 34.5, cross-cut 37. Conveyor: z 8 to 24.5, x 1.15 to 2.0.
 - Most props are placed with literal coordinates in the `Build...` methods. Static objects under `staticRoot` are merged by `StaticBatchingUtility.Combine` at the end of `BuildMine`.
 - `CmvrCaveKit.Tunnel` builds a displaced shell along one straight axis. `Railway`, `PipeRun`, `Duct`, `Cable` and `Rod` are straight too.
-- The mobile URP asset uses Forward rendering, 4 additional lights per object, no additional light shadows, no soft shadows, render scale 0.8. The VRMode camera has post-processing off. All Scenario 1 lights have shadows off.
+- The mobile URP asset uses Forward rendering, 4 additional lights per object, no additional light shadows, no soft shadows, render scale 0.8. The VRMode camera has post-processing off. The lights created by Scenario 1 have shadows off, but `VRMode.unity` also has an active directional light with soft shadows.
 - `Mobile_RPAsset` is shared by all scenes, including AR.
 
 ## 3. The route
@@ -33,7 +33,7 @@ Centre line, starting at world (0, -10) and facing +Z:
 |---|---|---|
 | -10 | -7 | straight |
 | -7 | 4.00 | right bend, 90 degrees, radius 7 |
-| 4.00 | 26.00 | straight, 22 m (checks 1 and 2, conveyor) |
+| 4.00 | 26.00 | straight, 22 m (checks 1 and 2) |
 | 26.00 | 47.99 | left bend, 180 degrees, radius 7 |
 | 47.99 | 49.99 | straight, 2 m |
 | 49.99 | 71.98 | right bend, 180 degrees, radius 7 |
@@ -55,7 +55,14 @@ Expected world position and heading of the centre line, for the self-test (toler
 
 The cross-cut, junction and lift move as one rigid block at the end of the route, so the trainee still turns right to the lift. The lift ends up near world (43.5, 12.8). In a plan check with a half width of 2.9 m, about 2 m of rock remains between the cross-cut block and the second bend, and about 7 m between the bends.
 
-The conveyor lies fully on the 22 m straight. Its shape and code do not change; it only moves and rotates with its section.
+### Conveyor
+
+The conveyor runs along the right side for almost the whole route, from z 8 to `DriftEndZ - 2.5` (about 83.5), as one continuous belt that follows the bends. Today it ends at z 24.5. The belt grows from 16.5 m to about 75.5 m.
+
+- It stops 2.5 m before the junction because the trainee turns right there. The end chute must not narrow that corner.
+- The self-rescuer cabinet stands on the right at z 27, in the belt's path. Move the cabinet, its sign, light and glow to the left wall at the same z. Check 3, its texts and its timer stay the same. Keep it clear of the air and water pipes on the left, and turn the direction sign at z 18 so that it points to the new place.
+- The walking limit beside the belt (x at most 0.85) applies along the whole belt.
+- Anything else added on the right side must stay above or behind the belt. The refuge bay goes on the left.
 
 ## 4. Rules for every milestone
 
@@ -65,7 +72,7 @@ Git
 - Do not stage `.vscode/`, `OpenXR Package Settings.asset`, `Changes_After_Dec12_2026.md` or `DIPEX_2027_Project_Dossier.md`.
 
 Files
-- Allowed to change: `MineSimulationManager.cs`, `SmokeMazeController.cs` (only what the bends need), `CoalConveyor.cs` (only drawing its coal with instancing), and new files.
+- Allowed to change: `MineSimulationManager.cs`, `SmokeMazeController.cs` (only what the bends need), `CoalConveyor.cs` (following the path, and drawing its coal with instancing), and new files.
 - `BlastingSimulationManager.cs`, `Assets/Scripts/ArInspection/`, `BackendSync.cs`, `MainMenuController.cs`, `Assets/Scripts/Scenarios/` and `TrainerDashboard/` stay unchanged. You may call `ScenarioQuality`.
 - `CmvrCaveKit` is also used by Scenario 2 and Scenarios 03 to 05. Changes there must be additive, and existing calls must produce the same meshes.
 - Put new code in small files under `Assets/Scripts/MineSim/`. The manager already has about 6,700 lines. Search the project for each new class name first; `MineTunnel` is already taken.
@@ -83,7 +90,7 @@ Code
 
 ### T0: study (no code)
 
-Read `MineSimulationManager.cs` in sections, then `SmokeMazeController.cs`, `CoalConveyor.cs` and `docs/VR_POLISH_DESIGN.md` sections 3 and 4.
+Read `docs/VR_POLISH_REPORT.md` section 6 for the conveyor settings. Read `MineSimulationManager.cs` in sections, then `SmokeMazeController.cs`, `CoalConveyor.cs` and `docs/VR_POLISH_DESIGN.md` sections 3 and 4.
 
 Write `docs/CURVED_TUNNEL_DESIGN.md` with:
 - a table of every object built in the drift, marked "bend" (long objects that must follow the curve), "move" (small objects that only shift and rotate) or "special";
@@ -109,6 +116,7 @@ Build the mine in mine space as today, then bend it once, before static batching
 
 - Long objects follow the curve through their vertices: tunnel shell, rails, ballast, pipes, cable, duct, wire mesh and lifeline. Rotate normals and tangents with the path, keep vertex colors and UVs, and update the bounds. Objects with too few vertices along z need extra divisions first; keep divisions at 0.5 m or less in bends.
 - Small objects move as a unit: arches, sleepers, bolts, signs, props, lamps, the mine car, cabinet and beacons. Text must not be deformed.
+- The conveyor keeps its present length in this milestone and moves as one unit. T2B extends it.
 - Extend the arches, lamps, services, distance markers and rib rubble to the new length. Leave the empty stretch between check 3 and the junction interesting enough to walk: a refuge bay, a drain, old timber sets, direction signs. Do not add training content.
 - Replace the flat floor collider with one that follows the curve. Loose rocks must not fall through it.
 - Gas haze is one 16 m box and reaches into the second bend. Split it into sections along the path.
@@ -119,13 +127,29 @@ Build the mine in mine space as today, then bend it once, before static batching
 
 Tests: no vertex of a prop lies inside the walking space unless it did before, no gaps at section joins, no mirrored or inverted triangles, and the walking route is clear from start to lift.
 
+### T2B: full-length conveyor
+
+- This milestone changes only the curved route. AR marker mode and the straight tunnel keep the short conveyor, the cabinet on the right wall and today's coal drawing.
+- T2 built the refuge bay on the right wall near z 43 to 48, in the belt's path. Move it to the left wall, on the short straight near z 48 to 50 if it fits. Lead the air and water pipes over its doorway, correct its signs, and check that enough rock remains behind it.
+- The arrow on the "SELF-RESCUER CACHE" sign at z 18 points back towards the start. Make it point towards the cabinet on both routes. Change only the arrow.
+- Estimate the draw calls in view before and after. If the new belt adds more than 30, explain why.
+- Move the self-rescuer station to the left wall, and check that check 3 can still be reached, focused and tapped.
+- Let `CoalConveyor` take a path. Without one, it must behave exactly as today, and the present 17 checks must still pass.
+- Build the belt, return belt, frame, idler sets, legs, pull-cord and guards in sections that follow the bends, with divisions of 0.5 m or less. Frame, belt and coal must use the same curve so that nothing drifts apart.
+- Measure distance along the belt's own centre line, not the tunnel's. The belt is on the outside of the second bend (radius about 8.6 m) and on the inside of the third (about 5.4 m). Belt texture, rollers and coal must keep one speed everywhere.
+- Coal pieces turn with the belt. Allow extra spacing for the inside of bends so that pieces never overlap, and keep them seated in the trough.
+- At today's density the belt needs about 410 pieces instead of 90. Draw them with GPU instancing in this milestone, one shared mesh group per section, and only for sections near the trainee. Low quality uses about half. Raise the limit of Maximum Pieces to match.
+- The roof fall stops the whole belt, as today. The rubble still buries the part near z 10 to 14.4.
+- The motor sound comes from the nearest point of the belt, not from one place 70 m away. Dust stays at both ends only.
+- Extend the conveyor self-test: spacing in both bends, seating, equal speed, constant pool, recycling at the new end, no contact with signs, cabinet, arches or pillars, and a free corner at the junction.
+
 ### T3: textures, materials and instancing
 
 - Procedural textures: extend the generators in `CmvrCaveKit` through new functions. Rock strata, wet floor, rust, scratched paint, dust. Give each surface height-based normals and smoothness. Hide repetition with a second, larger pattern. Generate at load time, 1024 pixels at most in High and 512 in Low, and measure the added load time.
 - PBR materials: clear coat paint on the mine car, signs and lift; glass on lamps, gauges and the cabinet window; chrome or polished steel on rail tops, gauge rims and lift fittings. Everything needs dirt and wear, because this is a working mine. Rock and coal get no clear coat.
 - Clear coat needs the URP Complex Lit shader. Do not add Complex Lit to Always Included Shaders, because it compiles every variant and makes the build very slow. Write an Editor menu that creates small reference materials with only the needed features, and copy those at runtime. If one is missing, fall back to URP Lit.
 - Reflections: chrome and glass need something to reflect. Use the existing generated reflection setup, plus one or two small reflection probes rendered once. No real-time probes.
-- GPU instancing: use it for repeated small objects such as bolts, sleepers, clamps, rib stones and conveyor coal, through `Graphics.RenderMeshInstanced`. With the SRP Batcher on, `enableInstancing` on a material does nothing by itself. Compare with static batching and keep the faster choice for each group. Give the draw call estimate before and after. Split batches by tunnel section so that hidden bends are not drawn.
+- GPU instancing: use it for repeated small objects such as bolts, sleepers, clamps, and rib stones, through `Graphics.RenderMeshInstanced`. With the SRP Batcher on, `enableInstancing` on a material does nothing by itself. Compare with static batching and keep the faster choice for each group. Give the draw call estimate before and after. Split batches by tunnel section so that hidden bends are not drawn.
 
 ### T4: shadows, depth of field, scroll animation and interface
 
