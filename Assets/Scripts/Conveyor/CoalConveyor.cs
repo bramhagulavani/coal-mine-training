@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using UnityEngine;
+using CoalMineVR.MineSim;
 using CoalMineVR.Scenarios;
 using Object = UnityEngine.Object;
+
+[assembly: InternalsVisibleTo("Assembly-CSharp-Editor")] // for the conveyor self-test
 
 namespace CoalMineVR.Conveyor
 {
@@ -17,7 +21,7 @@ namespace CoalMineVR.Conveyor
         public float beltSpeed = 1f;
         [Range(0f, 20f), Tooltip("Lumps loaded per second. Loading waits when there is no free space or no free lump.")]
         public float spawnRate = 5f;
-        [Range(10, 150), Tooltip("Size of the lump pool. The number of lump objects never changes while running. Low quality uses half.")]
+        [Range(10, 150), Tooltip("Size of the lump pool for a belt of 16.5 m. It never changes while running. The long belt of the curved tunnel gets proportionally more, about 410 instead of 90. Low quality uses half.")]
         public int maximumPieces = 90;
         [Range(0.3f, 0.6f), Tooltip("Belt width in metres. Narrowed automatically if it does not fit beside the walkway.")]
         public float beltWidth = 0.5f;
@@ -292,6 +296,8 @@ namespace CoalMineVR.Conveyor
             public State state;
             /// <summary>Times this lump was loaded. Also tells the view when to refresh size and rotation.</summary>
             public int uses;
+            /// <summary>Which lump shape it has.</summary>
+            public int shape;
             public float size, lateral, distance;
             /// <summary>Centre height above the belt middle, on the full trough and on the flat belt.</summary>
             public float seatTrough, seatFlat;
@@ -306,11 +312,13 @@ namespace CoalMineVR.Conveyor
         public const float Gravity = 9.81f;
         private const float StepLength = 0.05f;
         private const int MaxSubSteps = 64;
+        private const int MaxPieces = 700;
 
         private readonly Piece[] pieces;
         private readonly Vector3[][] shapes;
         private readonly BeltShape belt;
-        private readonly float rideLength, sizeMin, sizeMax, fallSeconds;
+        private readonly float rideLength, sizeMin, sizeMax, fallSeconds, tightest;
+        private readonly int shapeRun;
 
         // Pooled lumps wait in a ring, so all of them take turns.
         private readonly int[] pool;
@@ -319,10 +327,15 @@ namespace CoalMineVR.Conveyor
         private uint random;
         private float feed;
         private float nextSize;
-        private int nextLane, nextTurn;
+        private int nextLane, nextTurn, loaded;
 
-        public CoalFlow(int count, float rideLength, BeltShape belt, float sizeMin, float sizeMax, Vector3[][] shapes, uint seed = 2027)
+        /// <param name="tightest">Length of one metre of belt on the inside of its sharpest bend, 1 without bends.</param>
+        /// <param name="shapeRun">This many lumps in a row share a shape, so that they can be drawn together. 0 = every lump keeps its own.</param>
+        public CoalFlow(int count, float rideLength, BeltShape belt, float sizeMin, float sizeMax, Vector3[][] shapes, uint seed = 2027,
+                        float tightest = 1f, int shapeRun = 0)
         {
+            this.tightest = tightest;
+            this.shapeRun = shapeRun;
             this.rideLength = rideLength;
             this.belt = belt;
             this.shapes = shapes;
@@ -333,7 +346,8 @@ namespace CoalMineVR.Conveyor
             fallSeconds = Mathf.Sqrt(2f * FallDepth / Gravity);
             random = seed | 1u;
 
-            pieces = new Piece[Mathf.Clamp(count, 1, 500)];
+            pieces = new Piece[Mathf.Clamp(count, 1, MaxPieces)];
+            for (int i = 0; i < pieces.Length; i++) pieces[i].shape = i % shapes.Length;
             pool = new int[pieces.Length];
             for (int i = 0; i < pool.Length; i++) pool[i] = i;
             Pooled = pool.Length;
@@ -350,7 +364,7 @@ namespace CoalMineVR.Conveyor
 
         public Vector3[] ShapeOf(int index)
         {
-            return shapes[index % shapes.Length];
+            return shapes[pieces[index].shape];
         }
 
         /// <summary>Lumps per metre of belt, limited to what the pool can cover so that they stay evenly spread.</summary>
@@ -433,7 +447,7 @@ namespace CoalMineVR.Conveyor
             {
                 if (pieces[i].state != State.Riding) continue;
                 float across = pieces[i].lateral - lateral;
-                float along = pieces[i].distance;
+                float along = pieces[i].distance * tightest;
                 float reach = pieces[i].size * 0.5f + radius + Clearance;
                 if (across * across + along * along < reach * reach) return false;
             }
@@ -449,6 +463,8 @@ namespace CoalMineVR.Conveyor
             ref Piece piece = ref pieces[index];
             piece.state = State.Riding;
             piece.uses++;
+            if (shapeRun > 0) piece.shape = loaded / shapeRun % shapes.Length;
+            loaded++;
             piece.size = nextSize;
             piece.lateral = lateral;
             piece.distance = 0f;
@@ -508,7 +524,6 @@ namespace CoalMineVR.Conveyor
     {
         public enum Part { Steel, Dark, Paint, Red, Mesh, Belt, Fines, Rollers, Lens }
 
-        public const int Segments = 4;
         public const float DrumRadius = 0.15f;
         /// <summary>A third of the drum radius, so that one texture tile fits both circumferences exactly.</summary>
         public const float RollerRadius = DrumRadius / 3f;
@@ -525,11 +540,15 @@ namespace CoalMineVR.Conveyor
 
         private readonly CmvrCaveKit.MeshBuilder[,] builders;
         private readonly BeltShape belt;
+        private readonly BeltRoute route;
         private readonly float length, height, half;
 
-        public ConveyorBody(BeltShape belt, float length, float height)
+        /// <param name="route">Null for a straight belt. With a route the finished parts are in world space.</param>
+        public ConveyorBody(BeltShape belt, float length, float height, BeltRoute route = null)
         {
             this.belt = belt;
+            this.route = route;
+            Segments = route == null ? 4 : route.Sections;
             this.length = length;
             this.height = height;
             half = belt.Half;
@@ -547,8 +566,14 @@ namespace CoalMineVR.Conveyor
             BuildDischarge();
             BuildDrive();
             BuildPullCord();
+
+            // Everything above is built straight, along the belt. The curve is applied once, to all parts alike.
+            if (route == null) return;
+            foreach (CmvrCaveKit.MeshBuilder builder in builders)
+                if (builder != null) route.Bend(builder.v);
         }
 
+        public int Segments { get; }
         public float Height => height;
         public float HeadZ => length - 0.55f;
         public float HoodStart => length - 1.15f;
@@ -568,6 +593,20 @@ namespace CoalMineVR.Conveyor
         public float Trough(float z)
         {
             return Mathf.Min(Mathf.InverseLerp(TailZ, LoadZ - 0.1f, z), Mathf.InverseLerp(HeadZ, HeadZ - 0.8f, z));
+        }
+
+        /// <summary>Centre of a lump that is riding or falling: across, up and along the belt.</summary>
+        public Vector3 PlaceOf(in CoalFlow.Piece piece)
+        {
+            float z = LoadZ + piece.distance;
+            float y = height + Mathf.Lerp(piece.seatFlat, piece.seatTrough, Trough(z));
+            if (piece.state == CoalFlow.State.Falling)
+            {
+                // Inside the closed chute: over the drum, then down, never through the front plate.
+                z = Mathf.Min(HeadZ + piece.fallSpeed * piece.fallTime, length - 0.03f - piece.size * 0.5f);
+                y -= 0.5f * CoalFlow.Gravity * piece.fallTime * piece.fallTime;
+            }
+            return new Vector3(piece.lateral, y, z);
         }
 
         // ------------------------------------------------------------------
@@ -625,6 +664,7 @@ namespace CoalMineVR.Conveyor
         private void BeltStrip(float from, float to, float step)
         {
             const float fold = 0.015f;
+            if (route != null) step = Mathf.Min(step, BeltRoute.BendStep);
             float[] across = { -half, -belt.Flat - fold, -belt.Flat + fold, belt.Flat - fold, belt.Flat + fold, half };
             int rings = Mathf.Max(1, Mathf.CeilToInt((to - from) / step - 0.001f)) + 1;
             CmvrCaveKit.MeshBuilder b = Builder(Part.Belt, RingAt((from + to) * 0.5f).centre.z);
@@ -924,7 +964,8 @@ namespace CoalMineVR.Conveyor
                     path.Add(Vector3.Lerp(from, to, k / 6f) + Vector3.down * (0.02f * 4f * (k / 6f) * (1f - k / 6f)));
                 CmvrCaveKit.Sweep(Builder(Part.Red, (from.z + to.z) * 0.5f), 0, CmvrCaveKit.Circle(5, 0.005f), false, path, Vector3.up, false, true, Color.white);
             }
-            foreach (float z in new[] { 1.8f, length * 0.5f, HoodStart - 0.2f })
+            float[] switches = route == null ? new[] { 1.8f, length * 0.5f, HoodStart - 0.2f } : Spread(1.8f, HoodStart - 0.2f, 15f);
+            foreach (float z in switches)
             {
                 Box(Part.Paint, new Vector3(x, y - 0.07f, z), new Vector3(0.05f, 0.1f, 0.09f));
                 Box(Part.Red, new Vector3(x, y, z), new Vector3(0.012f, 0.05f, 0.03f));
@@ -959,12 +1000,12 @@ namespace CoalMineVR.Conveyor
 
         private float SegmentStart(int segment)
         {
-            return length * segment / Segments;
+            return route == null ? length * segment / Segments : route.Border(segment);
         }
 
         private CmvrCaveKit.MeshBuilder Builder(Part part, float z)
         {
-            int segment = Mathf.Clamp(Mathf.FloorToInt(z / length * Segments), 0, Segments - 1);
+            int segment = route == null ? Mathf.Clamp(Mathf.FloorToInt(z / length * Segments), 0, Segments - 1) : route.SectionAt(z);
             return builders[segment, (int)part] ??= new CmvrCaveKit.MeshBuilder(1);
         }
 
@@ -998,7 +1039,14 @@ namespace CoalMineVR.Conveyor
             for (int s = 0; s < Segments; s++)
             {
                 float a = Mathf.Max(from, SegmentStart(s)), b = Mathf.Min(to, SegmentStart(s + 1));
-                if (b > a) Box(part, new Vector3(position.x, position.y, (a + b) * 0.5f), new Vector3(width, depth, b - a));
+                if (b <= a) continue;
+                if (route == null) Box(part, new Vector3(position.x, position.y, (a + b) * 0.5f), new Vector3(width, depth, b - a));
+                else
+                {
+                    List<Vector3> line = new List<Vector3>();
+                    foreach (float z in route.Steps(a, b)) line.Add(new Vector3(position.x, position.y, z));
+                    CmvrCaveKit.Sweep(Builder(part, (a + b) * 0.5f), 0, Rectangle(width, depth), true, line, Vector3.up, false, true, Color.white);
+                }
             }
         }
 
@@ -1051,11 +1099,19 @@ namespace CoalMineVR.Conveyor
     /// <summary>
     /// Coal conveyor of Scenario 1. MineSimulationManager creates it and starts and stops it; everything
     /// else is here. All motion is in local space, so it also works when AR marker mode moves the mine.
+    /// With a path the belt follows the bends of the tunnel. It is then built in sections, and only those
+    /// near the trainee are shown.
     /// </summary>
     public sealed class CoalConveyor : MonoBehaviour
     {
         private const float RebuildDelay = 0.25f;
         private const float DustPerSecond = 9f;
+        private const float PoolBeltLength = 16.5f;     // belt length that Maximum Pieces is meant for
+        /// <summary>
+        /// Sections further away than this along the tunnel are not drawn. The longest free view of the belt is
+        /// 39.5 m, from the walk-in across the first bend, so no section appears or disappears in view.
+        /// </summary>
+        internal const float Reach = 40f;
         private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
         private static readonly Color LensOn = new Color(1f, 0.86f, 0.6f), LensOff = new Color(0.12f, 0.11f, 0.1f); // same as the roof lamps
 
@@ -1087,6 +1143,14 @@ namespace CoalMineVR.Conveyor
         private float rebuildTimer;
         private float amount = 1f; // share of the lumps and the dust, from the quality level
 
+        // Only with a path
+        private MinePath path;
+        private BeltRoute route;
+        private CoalBatches batches;
+        private List<Renderer>[] sectionParts;
+        private bool[] sectionShown;
+        private Vector3 trainee;
+
         private AudioSource sound;
         private float lampPower = 1f;
 
@@ -1115,15 +1179,17 @@ namespace CoalMineVR.Conveyor
         /// <param name="parent">Never the static root of the mine: static batching would freeze the belt.</param>
         /// <param name="settings">Read every frame, so changes in the Inspector take effect during Play.</param>
         /// <param name="listener">Camera. The sound comes from the part of the belt nearest to it.</param>
+        /// <param name="path">The belt follows this path, and the space is measured along it. Null gives a straight belt.</param>
         internal static CoalConveyor Create(Transform parent, ConveyorSpace space, Func<CoalConveyorSettings> settings,
-                                            CmvrCaveKit.Library library, Material dustMaterial, Transform listener)
+                                            CmvrCaveKit.Library library, Material dustMaterial, Transform listener, MinePath path = null)
         {
             GameObject go = new GameObject("CoalConveyor");
             go.transform.SetParent(parent, false);
-            go.transform.localPosition = new Vector3((space.WalkwayX + space.RibX) * 0.5f, 0f, space.StartZ);
+            if (path == null) go.transform.localPosition = new Vector3((space.WalkwayX + space.RibX) * 0.5f, 0f, space.StartZ);
 
             CoalConveyor conveyor = go.AddComponent<CoalConveyor>();
             conveyor.space = space;
+            conveyor.path = path;
             conveyor.settings = settings;
             conveyor.library = library;
             conveyor.dustMaterial = dustMaterial;
@@ -1161,6 +1227,13 @@ namespace CoalMineVR.Conveyor
             drive.EmergencyStop();
         }
 
+        /// <summary>Position of the trainee in mine space. Needed every frame when the belt follows a path.</summary>
+        public void TraineeAt(Vector3 mine)
+        {
+            trainee = mine;
+            if (route != null) ShowNearSections(false);
+        }
+
         private void Update()
         {
             CoalConveyorSettings s = settings();
@@ -1180,6 +1253,7 @@ namespace CoalMineVR.Conveyor
             UpdateDust(loadingDust);
             UpdateDust(dischargeDust);
             UpdateLamps(deltaTime);
+            if (batches != null) batches.Draw();
         }
 
         private void OnDestroy()
@@ -1209,6 +1283,11 @@ namespace CoalMineVR.Conveyor
 
         private void ShowPieces()
         {
+            if (batches != null)
+            {
+                batches.Refresh(flow, body);
+                return;
+            }
             for (int i = 0; i < pieces.Length; i++)
             {
                 ref readonly CoalFlow.Piece piece = ref flow[i];
@@ -1222,17 +1301,23 @@ namespace CoalMineVR.Conveyor
                     pieces[i].localRotation = piece.rotation;
                     pieces[i].localScale = Vector3.one * piece.size;
                 }
-
-                float z = ConveyorBody.LoadZ + piece.distance;
-                float y = body.Height + Mathf.Lerp(piece.seatFlat, piece.seatTrough, body.Trough(z));
-                if (piece.state == CoalFlow.State.Falling)
-                {
-                    // Inside the closed chute: over the drum, then down, never through the front plate.
-                    z = Mathf.Min(body.HeadZ + piece.fallSpeed * piece.fallTime, space.Length - 0.03f - piece.size * 0.5f);
-                    y -= 0.5f * CoalFlow.Gravity * piece.fallTime * piece.fallTime;
-                }
-                pieces[i].localPosition = new Vector3(piece.lateral, y, z);
+                pieces[i].localPosition = body.PlaceOf(piece);
             }
+        }
+
+        private void ShowNearSections(bool force)
+        {
+            bool changed = force;
+            for (int i = 0; i < sectionShown.Length; i++)
+            {
+                bool near = route.GapTo(i, trainee.z) + Mathf.Max(0f, Mathf.Abs(trainee.x) - route.Side) < Reach;
+                if (near == sectionShown[i] && !force) continue;
+                sectionShown[i] = near;
+                changed = true;
+                batches.Show(i, near);
+                foreach (Renderer part in sectionParts[i]) part.enabled = near;
+            }
+            if (changed) ShowPieces();
         }
 
         private void UpdateSound(CoalConveyorSettings s)
@@ -1248,6 +1333,11 @@ namespace CoalMineVR.Conveyor
             if (!sound.isPlaying) sound.Play();
             sound.volume = volume;
             sound.pitch = Mathf.Clamp(0.45f + 0.55f * drive.Speed, 0.45f, 1.8f);
+            if (route != null)
+            {
+                sound.transform.localPosition = route.ToWorld(new Vector3(0f, 0.7f, route.DistanceAt(trainee.z)));
+                return;
+            }
             if (listener == null) return;
             float z = transform.InverseTransformPoint(listener.position).z;
             sound.transform.localPosition = new Vector3(0f, 0.7f, Mathf.Clamp(z, 0f, space.Length));
@@ -1297,39 +1387,86 @@ namespace CoalMineVR.Conveyor
 
             float height = ConveyorMath.Limit(s.beltHeight, 0.5f, 0.9f);
             BeltShape belt = BeltShape.Fit(s.beltWidth, s.sideOffset, space.Width);
-            body = new ConveyorBody(belt, space.Length, height);
-            bodyRoot = NewObject("Body", transform, new Vector3(belt.Centre, 0f, 0f));
+            float side = (space.WalkwayX + space.RibX) * 0.5f + belt.Centre;
+            route = path == null ? null : new BeltRoute(path, space.StartZ, space.EndZ, side);
+            float length = route == null ? space.Length : route.Length;
+            body = new ConveyorBody(belt, length, height, route);
+            bodyRoot = NewObject("Body", transform, new Vector3(route == null ? belt.Centre : 0f, 0f, 0f));
+            Transform tail = EndRoot("Tail", 0f), head = EndRoot("Head", length);
 
             Material[] materials =
             {
                 library.steelM, library.darkM, library.airPipeM, library.redPaintM, library.galvMesh,
                 beltMaterial, finesMaterial, rollerMaterial, lensMaterial
             };
-            for (int segment = 0; segment < ConveyorBody.Segments; segment++)
+            sectionParts = new List<Renderer>[body.Segments];
+            for (int segment = 0; segment < body.Segments; segment++)
+            {
+                sectionParts[segment] = new List<Renderer>();
                 for (int part = 0; part < materials.Length; part++)
                 {
                     CmvrCaveKit.MeshBuilder builder = body.Get(segment, (ConveyorBody.Part)part);
                     if (builder == null) continue;
                     string partName = (ConveyorBody.Part)part + "_" + segment;
-                    CmvrCaveKit.Spawn(partName, bodyRoot, builder.ToMesh(bodyAssets, partName), materials[part], Vector3.zero, Quaternion.identity);
+                    GameObject item = CmvrCaveKit.Spawn(partName, bodyRoot, builder.ToMesh(bodyAssets, partName), materials[part], Vector3.zero, Quaternion.identity);
+                    sectionParts[segment].Add(item.GetComponent<MeshRenderer>());
                 }
+            }
 
             Mesh drum = ConveyorBody.Drum(belt.Width).ToMesh(bodyAssets, "ConveyorDrum");
-            tailDrum = CmvrCaveKit.Spawn("TailDrum", bodyRoot, drum, library.steelM, new Vector3(0f, body.DrumY, ConveyorBody.TailZ), Quaternion.identity).transform;
-            headDrum = CmvrCaveKit.Spawn("HeadDrum", bodyRoot, drum, library.steelM, new Vector3(0f, body.DrumY, body.HeadZ), Quaternion.identity).transform;
+            tailDrum = CmvrCaveKit.Spawn("TailDrum", tail, drum, library.steelM, new Vector3(0f, body.DrumY, ConveyorBody.TailZ), Quaternion.identity).transform;
+            headDrum = CmvrCaveKit.Spawn("HeadDrum", head, drum, library.steelM, new Vector3(0f, body.DrumY, body.HeadZ), Quaternion.identity).transform;
 
-            BuildHeap();
-            BuildCollider(belt, height);
-            loadingDust = BuildDust("LoadingDust", new Vector3(0f, height + 0.12f, ConveyorBody.BoxEnd + 0.1f), belt.Width);
-            dischargeDust = BuildDust("DischargeDust", new Vector3(0f, height + 0.12f, body.HoodStart - 0.05f), belt.Width);
+            BuildHeap(tail);
+            BuildColliders(belt, height);
+            loadingDust = BuildDust("LoadingDust", tail, new Vector3(0f, height + 0.12f, ConveyorBody.BoxEnd + 0.1f), belt.Width);
+            dischargeDust = BuildDust("DischargeDust", head, new Vector3(0f, height + 0.12f, body.HoodStart - 0.05f), belt.Width);
             BuildPieces(s, belt);
             ShowMotion();
-            ShowPieces();
+            if (route == null)
+            {
+                ShowPieces();
+                return;
+            }
+            sectionParts[0].AddRange(tail.GetComponentsInChildren<Renderer>());
+            sectionParts[body.Segments - 1].AddRange(head.GetComponentsInChildren<Renderer>());
+            sectionShown = new bool[body.Segments];
+            ShowNearSections(true);
+        }
+
+        /// <summary>Parent for the parts at one end. Their positions are measured along the belt, and both ends lie on a straight.</summary>
+        private Transform EndRoot(string objectName, float distance)
+        {
+            if (route == null) return bodyRoot;
+            Quaternion turn = route.RotationAt(distance);
+            Transform end = NewObject(objectName, bodyRoot, route.ToWorld(new Vector3(0f, 0f, distance)) - turn * new Vector3(0f, 0f, distance));
+            end.localRotation = turn;
+            return end;
+        }
+
+        /// <summary>Lumps in the pool. A belt with a route gets as many per metre as the short one.</summary>
+        internal static int PoolSize(int maximumPieces, float amount, BeltRoute route)
+        {
+            float pool = Mathf.Clamp(maximumPieces, 10, 150) * amount;
+            return Mathf.RoundToInt(route == null ? pool : pool * route.Length / PoolBeltLength);
+        }
+
+        /// <summary>This many lumps in a row share a shape, about as many as fit on one section.</summary>
+        internal static int ShapeRun(int count, BeltRoute route)
+        {
+            return Mathf.Max(1, Mathf.RoundToInt(count / (float)route.Sections));
         }
 
         private void BuildPieces(CoalConveyorSettings s, BeltShape belt)
         {
-            flow = new CoalFlow(Mathf.RoundToInt(Mathf.Clamp(s.maximumPieces, 10, 150) * amount), body.HeadZ - ConveyorBody.LoadZ, belt, s.pieceSizeMin, s.pieceSizeMax, lumpShapes);
+            int count = PoolSize(s.maximumPieces, amount, route);
+            float ride = body.HeadZ - ConveyorBody.LoadZ;
+            if (route != null)
+            {
+                BuildLongFlow(s, belt, count, ride);
+                return;
+            }
+            flow = new CoalFlow(count, ride, belt, s.pieceSizeMin, s.pieceSizeMax, lumpShapes);
             flow.Prefill(flow.Density(s.spawnRate, s.beltSpeed));
 
             pieces = new Transform[flow.Count];
@@ -1346,29 +1483,50 @@ namespace CoalMineVR.Conveyor
             }
         }
 
+        /// <summary>Coal of a belt with a path. It has no objects; the lumps are drawn in groups.</summary>
+        private void BuildLongFlow(CoalConveyorSettings s, BeltShape belt, int count, float ride)
+        {
+            flow = new CoalFlow(count, ride, belt, s.pieceSizeMin, s.pieceSizeMax, lumpShapes, tightest: route.Tightest(belt.TroughHalf), shapeRun: ShapeRun(count, route));
+            flow.Prefill(flow.Density(s.spawnRate, s.beltSpeed));
+            coalMaterials[1].enableInstancing = true;
+            batches = new CoalBatches(route, body, flow.Count, lumpMeshes, coalMaterials[1]);
+        }
+
         /// <summary>Coal waiting in the hopper: the load of the mine car, scaled to fit.</summary>
-        private void BuildHeap()
+        private void BuildHeap(Transform tail)
         {
             Mesh load = CmvrCaveKit.ResourceMesh("Geology/TubLoad");
             Bounds from = load.bounds, to = body.HeapSpace;
             Vector3 scale = new Vector3(to.size.x / from.size.x, to.size.y / from.size.y, to.size.z / from.size.z);
-            CmvrCaveKit.Spawn("HopperCoal", bodyRoot, load, new[] { library.coalM }, to.center - Vector3.Scale(from.center, scale), Quaternion.identity, scale);
+            CmvrCaveKit.Spawn("HopperCoal", tail, load, new[] { library.coalM }, to.center - Vector3.Scale(from.center, scale), Quaternion.identity, scale);
         }
 
         /// <summary>
         /// Catches the loose rocks of the roof fall. Layer 2 (Ignore Raycast) keeps it out of the way of
         /// taps and of the focus reticle.
         /// </summary>
-        private void BuildCollider(BeltShape belt, float height)
+        private void BuildColliders(BeltShape belt, float height)
         {
-            Transform block = NewObject("RockStop", bodyRoot, new Vector3(0f, (height + 0.05f) * 0.5f, space.Length * 0.5f));
-            block.gameObject.layer = 2;
-            block.gameObject.AddComponent<BoxCollider>().size = new Vector3(belt.Width + 0.1f, height + 0.05f, space.Length);
+            if (route == null)
+            {
+                BuildCollider(bodyRoot, belt, height, 0f, space.Length);
+                return;
+            }
+            // The rocks fall and stay on the first straight. No other loose object can reach the belt.
+            BeltRoute.Stretch first = route.Stretches[0];
+            BuildCollider(EndRoot("FirstStraight", 0f), belt, height, first.From, first.To);
         }
 
-        private ParticleSystem BuildDust(string objectName, Vector3 position, float width)
+        private static void BuildCollider(Transform parent, BeltShape belt, float height, float from, float to)
         {
-            ParticleSystem dust = NewObject(objectName, bodyRoot, position).gameObject.AddComponent<ParticleSystem>();
+            Transform block = NewObject("RockStop", parent, new Vector3(0f, (height + 0.05f) * 0.5f, (from + to) * 0.5f));
+            block.gameObject.layer = 2;
+            block.gameObject.AddComponent<BoxCollider>().size = new Vector3(belt.Width + 0.1f, height + 0.05f, to - from);
+        }
+
+        private ParticleSystem BuildDust(string objectName, Transform parent, Vector3 position, float width)
+        {
+            ParticleSystem dust = NewObject(objectName, parent, position).gameObject.AddComponent<ParticleSystem>();
             dust.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
             ParticleSystem.MainModule main = dust.main;

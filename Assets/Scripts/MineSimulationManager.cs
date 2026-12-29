@@ -193,7 +193,9 @@ public partial class MineSimulationManager : MonoBehaviour
 
     // Floor space reserved for the coal conveyor on the right-hand side, and the walkway edge beside it.
     private const float ConveyorStartZ = 8f;
-    private const float ConveyorEndZ = 24.5f;
+    private const float ShortConveyorEndZ = 24.5f;
+    // On the curved route the belt ends 2.5 m before the junction, so that the corner stays free for the turn.
+    private float ConveyorEndZ { get { return path.IsStraight ? ShortConveyorEndZ : DriftEndZ - 2.5f; } }
     private const float ConveyorInnerX = 1.15f;
     private const float ConveyorOuterX = 2f;
     private const float ConveyorWalkMaxX = 0.85f;
@@ -1912,9 +1914,8 @@ public partial class MineSimulationManager : MonoBehaviour
 
         // Under envRoot, not staticRoot: the belt moves, so it must stay out of the static batch.
         conveyor = CoalConveyor.Create(envRoot, new ConveyorSpace(ConveyorStartZ, ConveyorEndZ, ConveyorInnerX, ConveyorOuterX),
-                                       () => conveyorSettings, lib, GetParticleMaterial(), cam.transform);
-        // The whole belt lies on one straight and works in its own space, so only its root moves.
-        if (!path.IsStraight) Place(conveyor.transform, conveyor.transform.position, Quaternion.identity);
+                                       () => conveyorSettings, lib, GetParticleMaterial(), cam.transform, path.IsStraight ? null : path);
+        conveyor.TraineeAt(basePos);
         if (conveyorSettings.runAtStart) conveyor.StartAtFullSpeed();
 
         // Floating coal-dust motes hanging in the cap-lamp beam.
@@ -1966,7 +1967,7 @@ public partial class MineSimulationManager : MonoBehaviour
             drainOffset = -2.0f,
             puddles = 0.38f
         };
-        if (!path.IsStraight) driftTunnel.openings.Add(new Vector4(1f, RefugeZ - RefugeHalfOpening - z0, RefugeZ + RefugeHalfOpening - z0, 0f));
+        if (!path.IsStraight) driftTunnel.openings.Add(new Vector4(-1f, RefugeZ - RefugeOpenBefore - z0, RefugeZ + RefugeOpenAfter - z0, 0f));
         CmvrCaveKit.Spawn("IntakeDriftShell", staticRoot, driftTunnel.Build(runtimeAssets, "IntakeDriftShell"), lib.Shell(),
                           Vector3.zero, Quaternion.identity, Vector3.one);
 
@@ -2003,8 +2004,8 @@ public partial class MineSimulationManager : MonoBehaviour
             if (zb < DriftEndZ - 0.5f)
             {
                 float a = zb - z0;
-                if (!driftTunnel.InOpening(1, a, 0.3f)) dresser.RockBolt(driftTunnel.RibPoint(a, 1, 1.95f) + Vector3.left * 0.02f, Vector3.left);
-                dresser.RockBolt(driftTunnel.RibPoint(a, -1, 1.95f) + Vector3.right * 0.02f, Vector3.right);
+                dresser.RockBolt(driftTunnel.RibPoint(a, 1, 1.95f) + Vector3.left * 0.02f, Vector3.left);
+                if (!driftTunnel.InOpening(-1, a, 0.3f)) dresser.RockBolt(driftTunnel.RibPoint(a, -1, 1.95f) + Vector3.right * 0.02f, Vector3.right);
                 Vector3 rr = driftTunnel.RoofPoint(a, 1.95f), rl = driftTunnel.RoofPoint(a, -1.95f);
                 dresser.RockBolt(rr + new Vector3(-0.02f, -0.02f, 0f), new Vector3(-0.7f, -1f, 0f));
                 dresser.RockBolt(rl + new Vector3(0.02f, -0.02f, 0f), new Vector3(0.7f, -1f, 0f));
@@ -2115,9 +2116,17 @@ public partial class MineSimulationManager : MonoBehaviour
         dresser.Cable(hangers, anchors, 0.09f);
 
         Vector3 airA = new Vector3(-2.02f, 0.55f, DriftStartZ + 0.5f), airB = new Vector3(-2.02f, 0.55f, DriftEndZ - 0.6f);
-        dresser.PipeRun("AirMain", airA, airB, 0.06f, lib.airPipeM, 4f, Vector3.left);
         Vector3 wA = new Vector3(-2.04f, 0.86f, DriftStartZ + 0.5f), wB = new Vector3(-2.04f, 0.86f, DriftEndZ - 0.6f);
-        dresser.PipeRun("WaterMain", wA, wB, 0.042f, lib.waterPipeM, 6f, Vector3.left);
+        if (path.IsStraight)
+        {
+            dresser.PipeRun("AirMain", airA, airB, 0.06f, lib.airPipeM, 4f, Vector3.left);
+            dresser.PipeRun("WaterMain", wA, wB, 0.042f, lib.waterPipeM, 6f, Vector3.left);
+        }
+        else
+        {
+            PipeOverRefuge("AirMain", airA, airB, 0.06f, lib.airPipeM, 4f, 2.17f, 1.98f);
+            PipeOverRefuge("WaterMain", wA, wB, 0.042f, lib.waterPipeM, 6f, 2.31f, 2.18f);
+        }
         using (bender.Rigid(-6.0f, staticRoot)) dresser.Gauge(new Vector3(-2.02f, 0.61f, -6.0f), Vector3.right, 35f);
         using (bender.Rigid(21.6f, staticRoot)) dresser.Gauge(new Vector3(-2.02f, 0.61f, 21.6f), Vector3.right, -20f);
         using (bender.Rigid(8.2f, staticRoot)) dresser.Valve(new Vector3(-2.04f, 0.86f, 8.2f), Vector3.forward, 0.042f);
@@ -2388,21 +2397,25 @@ public partial class MineSimulationManager : MonoBehaviour
         }
 
         Sign("RescuerDirection", staticRoot, new Vector3(2.12f, 2.1f, 18f), Quaternion.Euler(0f, 90f, 0f), new Vector2(1.2f, 0.4f),
-             new Color(0.0f, 0.45f, 0.2f), Color.white, "SELF-RESCUER CACHE  >>  9 m", 1.15f, true);
+             new Color(0.0f, 0.45f, 0.2f), Color.white, "SELF-RESCUER CACHE  <<  9 m", 1.15f, true);
     }
 
     void BuildSelfRescuerStation()
     {
         Transform root = new GameObject("SelfRescuerStation").transform;
         root.SetParent(envRoot, false);
-        Vector3 p = new Vector3(2.0f, 1.25f, StationZ);
-        using MineBender.Group unit = bender.Rigid(StationZ, staticRoot, root, envRoot);
+        // On the curved route the belt runs along the right wall, so the cabinet hangs on the left one. It hangs
+        // higher there, clear of the air and water mains, further back, clear of the walking limit, and 0.2 m before StationZ,
+        // because the wall is on the inside of the bend there and the arch at z 27.5 would stand in the cabinet.
+        float wall = path.IsStraight ? 1f : -1f;
+        Vector3 p = path.IsStraight ? new Vector3(2.0f, 1.25f, StationZ) : new Vector3(-2.1f, 1.55f, StationZ - 0.2f);
+        using MineBender.Group unit = bender.Rigid(p.z, staticRoot, root, envRoot);
 
         Material body = Lit(new Color(0.06f, 0.42f, 0.2f), null, 1f, 0.45f, 0.2f);
         GameObject cabinet = Box("SCSRCabinet", root, p, new Vector3(0.4f, 1.1f, 0.9f), body, null, true);
         // Recess the backing and retain the original interaction volume across the open rack.
         cabinet.GetComponent<MeshRenderer>().enabled = false;
-        Box("CacheBack", staticRoot, p + Vector3.right * 0.17f, new Vector3(0.06f, 1.1f, 0.9f), body);
+        Box("CacheBack", staticRoot, p + Vector3.right * (0.17f * wall), new Vector3(0.06f, 1.1f, 0.9f), body);
         foreach (float side in new[] { -1f, 1f })
         {
             Box("CacheSide", staticRoot, p + Vector3.forward * side * 0.43f, new Vector3(0.4f, 1.1f, 0.04f), body);
@@ -2411,24 +2424,24 @@ public partial class MineSimulationManager : MonoBehaviour
         Material canisterMat = Lit(new Color(0.86f, 0.61f, 0.09f), null, 1f, 0.38f, 0.3f);
         for (int i = -1; i <= 1; i++)
         {
-            Vector3 basePos = p + new Vector3(-0.045f, -0.49f, i * 0.255f);
+            Vector3 basePos = p + new Vector3(-0.045f * wall, -0.49f, i * 0.255f);
             Rod("RescuerCanister", staticRoot, basePos, basePos + Vector3.up * 0.54f, 0.20f, canisterMat);
             Rod("CanisterClosure", staticRoot, basePos + Vector3.up * 0.49f, basePos + Vector3.up * 0.55f, 0.214f, mSteel);
-            Box("LidLatch", staticRoot, basePos + new Vector3(-0.105f, 0.47f, 0f), new Vector3(0.027f, 0.105f, 0.066f), lib.boltM);
-            Rod("LatchHinge", staticRoot, basePos + new Vector3(-0.121f, 0.505f, -0.039f),
-                basePos + new Vector3(-0.121f, 0.505f, 0.039f), 0.017f, lib.brassM);
-            Box("BeltClip", staticRoot, basePos + new Vector3(-0.102f, 0.29f, 0f), new Vector3(0.018f, 0.18f, 0.055f), mDarkMetal);
+            Box("LidLatch", staticRoot, basePos + new Vector3(-0.105f * wall, 0.47f, 0f), new Vector3(0.027f, 0.105f, 0.066f), lib.boltM);
+            Rod("LatchHinge", staticRoot, basePos + new Vector3(-0.121f * wall, 0.505f, -0.039f),
+                basePos + new Vector3(-0.121f * wall, 0.505f, 0.039f), 0.017f, lib.brassM);
+            Box("BeltClip", staticRoot, basePos + new Vector3(-0.102f * wall, 0.29f, 0f), new Vector3(0.018f, 0.18f, 0.055f), mDarkMetal);
         }
-        Box("CabinetHandle", root, p + new Vector3(-0.21f, 0.05f, 0.43f), new Vector3(0.03f, 0.22f, 0.04f), mDarkMetal);
+        Box("CabinetHandle", root, p + new Vector3(-0.21f * wall, 0.05f, 0.43f), new Vector3(0.03f, 0.22f, 0.04f), mDarkMetal);
 
         // Pulsing green LED strip (interaction glow) and battery-backed station lamp.
         Material led = Glow(UIGreen);
-        Box("LEDStripTop", root, p + new Vector3(-0.21f, 0.6f, 0f), new Vector3(0.02f, 0.04f, 0.92f), led);
-        Box("LEDStripBottom", root, p + new Vector3(-0.21f, -0.6f, 0f), new Vector3(0.02f, 0.04f, 0.92f), led);
-        Sign("SCSRSign", root, p + new Vector3(-0.22f, 0.9f, 0f), Quaternion.Euler(0f, 90f, 0f), new Vector2(0.95f, 0.38f),
+        Box("LEDStripTop", root, p + new Vector3(-0.21f * wall, 0.6f, 0f), new Vector3(0.02f, 0.04f, 0.92f), led);
+        Box("LEDStripBottom", root, p + new Vector3(-0.21f * wall, -0.6f, 0f), new Vector3(0.02f, 0.04f, 0.92f), led);
+        Sign("SCSRSign", root, p + new Vector3(-0.22f * wall, 0.9f, 0f), Quaternion.Euler(0f, 90f * wall, 0f), new Vector2(0.95f, 0.38f),
              new Color(0.02f, 0.55f, 0.25f), Color.white, "SELF-RESCUER\nSCSR  O2  CACHE", 1.05f, true, Color.white);
-        stationLight = PointLight("StationLight", root, p + new Vector3(-0.8f, 0.8f, 0f), new Color(0.55f, 1f, 0.7f), 11f, 2.8f);
-        dresser.Halo(envRoot, p + new Vector3(-0.24f, 0.9f, 0f), stationLight, new Color(0.35f, 1f, 0.6f), glows, 0.35f, 1.3f, false);
+        stationLight = PointLight("StationLight", root, p + new Vector3(-0.8f * wall, 0.8f, 0f), new Color(0.55f, 1f, 0.7f), 11f, 2.8f);
+        dresser.Halo(envRoot, p + new Vector3(-0.24f * wall, 0.9f, 0f), stationLight, new Color(0.35f, 1f, 0.6f), glows, 0.35f, 1.3f, false);
 
         stationIt = RegisterInteractable(cabinet, "SELF-RESCUER CACHE", "DON RESPIRATOR", led, UIGreen, 4.2f, OnSelfRescuer);
     }
@@ -4957,6 +4970,7 @@ public partial class MineSimulationManager : MonoBehaviour
             capLamp.transform.rotation = capLampRot * sway;
         }
         if (tunnelLights != null) tunnelLights.Update(basePos);
+        if (conveyor != null) conveyor.TraineeAt(basePos);
         glows.Update(cam, 1f);
         if (dustMotes != null && dustMotes.transform.parent != cam.transform)
             dustMotes.transform.SetParent(cam.transform, false);
@@ -5006,7 +5020,7 @@ public partial class MineSimulationManager : MonoBehaviour
         }
         if (GUILayout.Button("4  Don self-rescuer") && gasStarted && !maskOn)
         {
-            basePos = new Vector3(0.8f, EyeHeight, StationZ - 1.2f);
+            basePos = new Vector3(path.IsStraight ? 0.8f : -0.8f, EyeHeight, StationZ - 1.2f);
             DevFaceInbye();
             StartCoroutine(DonRespirator());
         }

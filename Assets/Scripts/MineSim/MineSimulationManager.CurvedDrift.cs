@@ -9,8 +9,11 @@ using CoalMineVR.MineSim;
 /// </summary>
 public partial class MineSimulationManager
 {
-    // Refuge bay: a recess in the right rib between the arches at 45.5 and 48.5, on the outside of the second bend.
-    private const float RefugeZ = 47f, RefugeHalfOpening = 1.2f;
+    // Refuge bay: a recess in the left rib between the arches at 48.5 and 51.5, where the short straight meets the
+    // last bend. The middle of the straight itself has an arch in front of it.
+    private const float RefugeZ = 50f, RefugeFront = 2.2f;
+    // Hole in the rock. The part after RefugeZ is in the bend, where the left rib is longer than the centre line.
+    private const float RefugeOpenBefore = 1.55f, RefugeOpenAfter = 1.2f;
 
     private const float DrainFromZ = 32f, DrainToZ = 71.9f;
     private const float RouteMarkerZ = 66f;
@@ -26,7 +29,7 @@ public partial class MineSimulationManager
 
         bender.AddLong(MineBender.SurfacePieceLength, "IntakeDriftShell", "Ballast");
         bender.AddLong(MineBender.PieceLength, "WestCoalSeam", "EastCoalFace", "ShedCoalPlates", "WeldMeshLagging", "RailL", "RailR",
-                       "ArmouredCable", "AirMain", "WaterMain", "VentDuct", "DrainKerb");
+                       "ArmouredCable", "AirMain", "WaterMain", "AirMainRiser", "WaterMainRiser", "VentDuct", "DrainKerb");
         bender.AddContainer(staticRoot);
         foreach (Transform child in envRoot)
             if (child.name == "StrataSoundingStation" || child.name == "CaveInZone" || child.name == "GasZone" ||
@@ -87,9 +90,9 @@ public partial class MineSimulationManager
             using (bender.Rigid(sets[i], staticRoot))
                 dresser.TimberSet(new Vector3(0f, 0f, sets[i]), driftTunnel, 2.2f, 2.5f, 2.05f, i + 20);
 
-        // Spare props stacked against the right rib.
-        const float stackZ = 68.2f;
-        Vector3[] stack = { new Vector3(2.02f, 0.13f, 0f), new Vector3(2.25f, 0.13f, 0.06f), new Vector3(2.14f, 0.32f, -0.05f) };
+        // Spare props on the floor against the left rib, under the mains and past the end of the drain.
+        const float stackZ = 77.5f;
+        Vector3[] stack = { new Vector3(-2.02f, 0.13f, 0f), new Vector3(-2.25f, 0.13f, 0.06f) };
         using (bender.Rigid(stackZ, staticRoot))
             for (int i = 0; i < stack.Length; i++)
                 CmvrCaveKit.Spawn("SpareProp", staticRoot, dresser.PostMesh(i), new[] { mTimber }, new Vector3(stack[i].x, stack[i].y, stackZ - 0.65f + stack[i].z),
@@ -99,7 +102,7 @@ public partial class MineSimulationManager
         using (bender.Rigid(69.2f, staticRoot)) dresser.Valve(new Vector3(-2.04f, 0.86f, 69.2f), Vector3.forward, 0.042f);
 
         // Reflective direction signs on the outside of the bends, where the trainee looks. Forward is to the
-        // left on the right rib and to the right on the left rib. They do not say which way to turn at the junction.
+        // left on the right rib and to the right on the left rib. Those on the right hang above the belt. They do not say which way to turn at the junction.
         DirectionSign(35f, 1);
         DirectionSign(53f, -1);
         DirectionSign(62.7f, -1);
@@ -159,43 +162,82 @@ public partial class MineSimulationManager
             CmvrCaveKit.Spawn("DrainGrate", staticRoot, grateMesh, mDarkMetal, new Vector3(kerbX - 0.03f - halfWidth, 0.034f, z), Quaternion.identity);
     }
 
+    // A main that climbs over the doorway of the refuge bay. The water main starts to climb further out than the
+    // air main below it, so the two never cross.
+    void PipeOverRefuge(string name, Vector3 from, Vector3 to, float radius, Material mat, float flangeEvery, float overY, float riserOffset)
+    {
+        const float bend = 0.13f;
+        const int bendSteps = 5;
+        float x = from.x, y = from.y, end = riserOffset + bend + 0.05f;
+        Vector3 lower = new Vector3(x, y, RefugeZ - end), upper = new Vector3(x, y, RefugeZ + end);
+        dresser.PipeRun(name, from, lower, radius, mat, flangeEvery, Vector3.left);
+        dresser.PipeRun(name, upper, to, radius, mat, flangeEvery, Vector3.left);
+
+        Vector3[] corners = { lower, new Vector3(x, y, RefugeZ - riserOffset), new Vector3(x, overY, RefugeZ - riserOffset),
+                              new Vector3(x, overY, RefugeZ + riserOffset), new Vector3(x, y, RefugeZ + riserOffset), upper };
+        List<Vector3> line = new List<Vector3> { lower };
+        for (int i = 1; i < corners.Length - 1; i++)
+        {
+            Vector3 a = corners[i] + (corners[i - 1] - corners[i]).normalized * bend, b = corners[i] + (corners[i + 1] - corners[i]).normalized * bend;
+            for (int k = 0; k <= bendSteps; k++)
+            {
+                float t = (float)k / bendSteps;
+                line.Add(Vector3.Lerp(Vector3.Lerp(a, corners[i], t), Vector3.Lerp(corners[i], b, t), t));
+            }
+        }
+        line.Add(upper);
+        CmvrCaveKit.MeshBuilder pipe = new CmvrCaveKit.MeshBuilder(1);
+        CmvrCaveKit.Sweep(pipe, 0, CmvrCaveKit.Circle(12, radius), false, line, Vector3.right, false, true, Color.white);
+        CmvrCaveKit.Spawn(name + "Riser", staticRoot, pipe.ToMesh(runtimeAssets, name + "Riser"), mat, Vector3.zero, Quaternion.identity);
+
+        // Couplings hide the joints. Two brackets hold the pipe to the concrete above the door.
+        foreach (float side in new[] { -1f, 1f })
+        {
+            Vector3 joint = new Vector3(x, y, RefugeZ + side * end);
+            Rod(name + "Coupling", staticRoot, joint + Vector3.back * 0.04f, joint + Vector3.forward * 0.04f, radius * 2.7f, mat);
+            Box(name + "Bracket", staticRoot, new Vector3((x - radius - RefugeFront - 0.1f) * 0.5f, overY, RefugeZ + side * 0.9f),
+                new Vector3(RefugeFront + 0.1f + x - radius, 0.03f, 0.05f), mDarkMetal);
+        }
+    }
+
     // Concrete-lined recess with a bench, water and a stretcher. The rib is left open here (see BuildDrift), and the
     // portal frame covers the edges of the opening. The trainee cannot walk in: it lies outside the walking limit.
     void BuildRefugeBay()
     {
-        const float half = 1.3f, front = 2.2f, frameBack = 3.04f, back = 4.4f, height = 2.05f;
-        Vector3 o = new Vector3(0f, 0f, RefugeZ);
+        const float half = 1.3f, front = RefugeFront, frameBack = 3.04f, back = 4.4f, height = 2.05f;
+        // Distances from the centre line, on the left side.
+        Vector3 At(float outward, float y, float z) { return new Vector3(-outward, y, RefugeZ + z); }
         Material amber = Glow(new Color(0.85f, 0.65f, 0.05f)), canvas = Lit(new Color(0.62f, 0.36f, 0.12f), null, 1f, 0.1f);
         Material water = Lit(new Color(0.12f, 0.3f, 0.55f), null, 1f, 0.45f);
         Color light = new Color(0.7f, 1f, 0.8f);
 
         using (bender.Rigid(RefugeZ, staticRoot, envRoot))
         {
-            Box("RefugeFloor", staticRoot, o + new Vector3((front + back) * 0.5f, 0f, 0f), new Vector3(back - front, 0.06f, half * 2f + 0.3f), mConcrete);
-            Box("RefugeBack", staticRoot, o + new Vector3(back + 0.06f, height * 0.5f, 0f), new Vector3(0.12f, height + 0.3f, half * 2f + 0.3f), mConcrete);
-            Box("RefugeRoof", staticRoot, o + new Vector3((frameBack + back) * 0.5f, height + 0.08f, 0f), new Vector3(back - frameBack, 0.16f, half * 2f + 0.3f), mConcrete);
-            Box("RefugeHeader", staticRoot, o + new Vector3((front + frameBack) * 0.5f, height + 0.36f, 0f), new Vector3(frameBack - front, 0.72f, half * 2f), mConcrete);
+            Box("RefugeFloor", staticRoot, At((front + back) * 0.5f, 0f, 0f), new Vector3(back - front, 0.06f, half * 2f + 0.3f), mConcrete);
+            Box("RefugeBack", staticRoot, At(back + 0.06f, height * 0.5f, 0f), new Vector3(0.12f, height + 0.3f, half * 2f + 0.3f), mConcrete);
+            Box("RefugeRoof", staticRoot, At((frameBack + back) * 0.5f, height + 0.08f, 0f), new Vector3(back - frameBack, 0.16f, half * 2f + 0.3f), mConcrete);
+            Box("RefugeHeader", staticRoot, At((front + frameBack) * 0.5f, height + 0.36f, 0f), new Vector3(frameBack - front, 0.72f, half * 2f), mConcrete);
             foreach (float side in new[] { -1f, 1f })
             {
-                Box("RefugeSide", staticRoot, o + new Vector3((frameBack + back) * 0.5f, height * 0.5f, side * (half + 0.08f)), new Vector3(back - frameBack, height + 0.3f, 0.16f), mConcrete);
-                Box("RefugeJamb", staticRoot, o + new Vector3((front + frameBack) * 0.5f, 1.32f, side * (half + 0.275f)), new Vector3(frameBack - front, 2.9f, 0.55f), mConcrete);
-                Box("RefugeEdge", staticRoot, o + new Vector3(front - 0.004f, 1.05f, side * (half + 0.08f)), new Vector3(0.008f, 1.7f, 0.07f), amber);
-                Box("BenchLeg", staticRoot, o + new Vector3(4.12f, 0.23f, side * 0.95f), new Vector3(0.36f, 0.4f, 0.08f), mTimber);
+                Box("RefugeSide", staticRoot, At((frameBack + back) * 0.5f, height * 0.5f, side * (half + 0.08f)), new Vector3(back - frameBack, height + 0.3f, 0.16f), mConcrete);
+                Box("RefugeJamb", staticRoot, At((front + frameBack) * 0.5f, 1.32f, side * (half + 0.275f)), new Vector3(frameBack - front, 2.9f, 0.55f), mConcrete);
+                Box("RefugeEdge", staticRoot, At(front - 0.004f, 1.05f, side * (half + 0.08f)), new Vector3(0.008f, 1.7f, 0.07f), amber);
+                Box("BenchLeg", staticRoot, At(4.12f, 0.23f, side * 0.95f), new Vector3(0.36f, 0.4f, 0.08f), mTimber);
             }
-            Box("BenchSeat", staticRoot, o + new Vector3(4.12f, 0.455f, 0f), new Vector3(0.44f, 0.05f, 2.3f), mTimber);
-            Rod("WaterCan", staticRoot, o + new Vector3(3.3f, 0.03f, -0.98f), o + new Vector3(3.3f, 0.62f, -0.98f), 0.36f, water);
-            Rod("WaterCanLid", staticRoot, o + new Vector3(3.3f, 0.62f, -0.98f), o + new Vector3(3.3f, 0.66f, -0.98f), 0.2f, mDarkMetal);
-            Box("StoreBox", staticRoot, o + new Vector3(4.1f, 0.6f, -0.75f), new Vector3(0.34f, 0.24f, 0.46f), mYellow);
+            Box("BenchSeat", staticRoot, At(4.12f, 0.455f, 0f), new Vector3(0.44f, 0.05f, 2.3f), mTimber);
+            Rod("WaterCan", staticRoot, At(3.3f, 0.03f, -0.98f), At(3.3f, 0.62f, -0.98f), 0.36f, water);
+            Rod("WaterCanLid", staticRoot, At(3.3f, 0.62f, -0.98f), At(3.3f, 0.66f, -0.98f), 0.2f, mDarkMetal);
+            Box("StoreBox", staticRoot, At(4.1f, 0.6f, -0.75f), new Vector3(0.34f, 0.24f, 0.46f), mYellow);
 
             // Stretcher standing against the side wall.
             foreach (float x in new[] { -0.2f, 0.2f })
-                Rod("StretcherPole", staticRoot, o + new Vector3(3.6f + x, 0.03f, 1.05f), o + new Vector3(3.6f + x, 1.85f, 1.22f), 0.035f, mTimber);
-            Box("StretcherCanvas", staticRoot, o + new Vector3(3.6f, 0.95f, 1.135f), new Vector3(0.4f, 1.45f, 0.02f), canvas, Quaternion.Euler(5.3f, 0f, 0f));
+                Rod("StretcherPole", staticRoot, At(3.6f + x, 0.03f, 1.05f), At(3.6f + x, 1.85f, 1.22f), 0.035f, mTimber);
+            Box("StretcherCanvas", staticRoot, At(3.6f, 0.95f, 1.135f), new Vector3(0.4f, 1.45f, 0.02f), canvas, Quaternion.Euler(5.3f, 0f, 0f));
 
-            Sign("RefugeSign", staticRoot, o + new Vector3(front - 0.02f, height + 0.17f, 0f), Quaternion.Euler(0f, 90f, 0f), new Vector2(1.5f, 0.3f),
+            Sign("RefugeSign", staticRoot, At(front - 0.02f, height + 0.52f, 0f), Quaternion.Euler(0f, -90f, 0f), new Vector2(1.5f, 0.3f),
                  new Color(0f, 0.45f, 0.2f), Color.white, "REFUGE BAY", 1.6f, true, Color.white);
 
-            Vector3 lens = o + new Vector3(3.5f, height - 0.05f, 0f);
+            Vector3 lens = At(3.5f, height - 0.05f, 0f);
             Box("RefugeLampHousing", staticRoot, lens + Vector3.up * 0.03f, new Vector3(0.2f, 0.05f, 0.5f), mDarkMetal);
             Box("RefugeLampLens", staticRoot, lens, new Vector3(0.14f, 0.03f, 0.4f), Glow(light));
             Light l = PointLight("RefugeLamp", envRoot, lens + Vector3.down * 0.25f, light, 7f, 1.3f);

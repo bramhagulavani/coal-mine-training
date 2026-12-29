@@ -9,7 +9,7 @@ namespace CoalMineVR.Conveyor.Editor
     /// Checks the conveyor logic without a scene: the same classes that run in the drill are stepped by
     /// hand. It cannot judge how the belt looks or sounds.
     /// </summary>
-    public static class ConveyorSelfTest
+    public static partial class ConveyorSelfTest
     {
         private const float SpaceWidth = 0.85f;
         private const float RideLength = 15f;
@@ -45,6 +45,7 @@ namespace CoalMineVR.Conveyor.Editor
             foreach ((string, bool, string) result in LowQuality(shapes)) yield return result;
             foreach ((string, bool, string) result in DriveChecks()) yield return result;
             yield return Extremes(shapes);
+            foreach ((string, bool, string) result in LongBelt(shapes)) yield return result;
         }
 
         private static CoalFlow NewFlow(CoalConveyorSettings s, Vector3[][] shapes)
