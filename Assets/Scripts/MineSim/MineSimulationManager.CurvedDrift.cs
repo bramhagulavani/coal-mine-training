@@ -1,0 +1,205 @@
+using System.Collections.Generic;
+using UnityEngine;
+using CoalMineVR.MineSim;
+
+/// <summary>
+/// The parts of the Scenario 1 mine that exist only on the curved route: the bend pass, the floor collider,
+/// the gas haze sections, the light switching and the dressing of the long walk to the junction.
+/// The straight tunnel does not use anything in this file except the empty group scopes.
+/// </summary>
+public partial class MineSimulationManager
+{
+    // Refuge bay: a recess in the right rib between the arches at 45.5 and 48.5, on the outside of the second bend.
+    private const float RefugeZ = 47f, RefugeHalfOpening = 1.2f;
+
+    private const float DrainFromZ = 32f, DrainToZ = 71.9f;
+    private const float RouteMarkerZ = 66f;
+
+    private MineBender bender;
+    private TunnelLights tunnelLights;          // null on the straight route
+    private readonly List<ParticleSystem> gasHazeSections = new List<ParticleSystem>();
+
+    // ---------------------------------------------------------------- Bend pass
+    void BendMine()
+    {
+        tunnelLights = new TunnelLights(envRoot);
+
+        bender.AddLong(MineBender.SurfacePieceLength, "IntakeDriftShell", "Ballast");
+        bender.AddLong(MineBender.PieceLength, "WestCoalSeam", "EastCoalFace", "ShedCoalPlates", "WeldMeshLagging", "RailL", "RailR",
+                       "ArmouredCable", "AirMain", "WaterMain", "VentDuct", "DrainKerb");
+        bender.AddContainer(staticRoot);
+        foreach (Transform child in envRoot)
+            if (child.name == "StrataSoundingStation" || child.name == "CaveInZone" || child.name == "GasZone" ||
+                child.name == "SelfRescuerStation" || child.name == "JunctionSignage")
+                bender.AddContainer(child);
+
+        // These have their pivot at the origin and must stay in one piece.
+        bender.Anchor(soundingTape.transform, SoundingGateZ + 0.35f);
+        bender.Anchor(staticRoot.Find("MineCar"), -4.6f);
+        bender.Anchor(staticRoot.Find("CrossCutShell"), XcutZ);
+
+        bender.Apply(envRoot);
+    }
+
+    void BuildCurvedDriftFloor()
+    {
+        foreach (Vector2 box in MineBender.FloorBoxes(path, DriftStartZ - 0.3f, DriftEndZ + 0.3f, DriftHalfWidth + 0.3f))
+            ColliderBox("DriftFloorCollider", staticRoot, new Vector3(0f, -0.1f, box.x), new Vector3(DriftHalfWidth * 2f + 0.6f, 0.2f, box.y));
+    }
+
+    // One haze box per straight and short ones in the bends. Rate and particle count are shared by length.
+    void BuildGasHazeSections(Transform root)
+    {
+        const float from = 15.5f, to = 31.5f, rate = 18f, count = 140f;
+        foreach (Vector2 span in MineBender.Spans(path, from, to, 3f))
+        {
+            float share = (span.y - span.x) / (to - from);
+            gasHazeSections.Add(GasHaze(root, (span.x + span.y) * 0.5f, span.y - span.x, rate * share, Mathf.CeilToInt(count * share)));
+        }
+    }
+
+    // ---------------------------------------------------------------- Smoke maze
+    Vector3 LocalEscapeHeading()
+    {
+        return MineToWorldRot(Quaternion.identity, basePos.z) * Vector3.forward;
+    }
+
+    // Same limits as the box of the straight tunnel, measured across and along the local tunnel.
+    Vector3 KeepBoardInDrift(Vector3 world)
+    {
+        const float margin = 0.25f;
+        float side = DriftHalfWidth - 0.3f - margin;
+        Vector3 mine = WorldToMine(world, basePos.z);
+        mine.x = Mathf.Clamp(mine.x, -side, side);
+        mine.z = Mathf.Clamp(mine.z, CollapseZ + 2f + margin, XcutZ + XcutHalfDepth - margin);
+        return MineToWorld(mine);
+    }
+
+    // ---------------------------------------------------------------- The long walk between check 3 and the junction
+    void BuildEscapeDrift()
+    {
+        BuildRefugeBay();
+        BuildDrain();
+
+        // Old timber sets from before the steel arches. Their z keeps clear of bolts, brackets, lamps and arches.
+        float[] sets = { 55.6f, 58.1f, 61.4f, 64.0f };
+        for (int i = 0; i < sets.Length; i++)
+            using (bender.Rigid(sets[i], staticRoot))
+                dresser.TimberSet(new Vector3(0f, 0f, sets[i]), driftTunnel, 2.2f, 2.5f, 2.05f, i + 20);
+
+        // Spare props stacked against the right rib.
+        const float stackZ = 68.2f;
+        Vector3[] stack = { new Vector3(2.02f, 0.13f, 0f), new Vector3(2.25f, 0.13f, 0.06f), new Vector3(2.14f, 0.32f, -0.05f) };
+        using (bender.Rigid(stackZ, staticRoot))
+            for (int i = 0; i < stack.Length; i++)
+                CmvrCaveKit.Spawn("SpareProp", staticRoot, dresser.PostMesh(i), new[] { mTimber }, new Vector3(stack[i].x, stack[i].y, stackZ - 0.65f + stack[i].z),
+                                  Quaternion.Euler(90f, 0f, 0f), new Vector3(1f, 0.45f, 1f));
+
+        using (bender.Rigid(43.4f, staticRoot)) dresser.Gauge(new Vector3(-2.02f, 0.61f, 43.4f), Vector3.right, 10f);
+        using (bender.Rigid(69.2f, staticRoot)) dresser.Valve(new Vector3(-2.04f, 0.86f, 69.2f), Vector3.forward, 0.042f);
+
+        // Reflective direction signs on the outside of the bends, where the trainee looks. Forward is to the
+        // left on the right rib and to the right on the left rib. They do not say which way to turn at the junction.
+        DirectionSign(35f, 1);
+        DirectionSign(53f, -1);
+        DirectionSign(62.7f, -1);
+        DirectionSign(74f, -1);
+        Sign("RefugeDirection", staticRoot, new Vector3(2.12f, 1.75f, 41.2f), Quaternion.Euler(0f, 90f, 0f), new Vector2(1.2f, 0.4f),
+             new Color(0f, 0.45f, 0.2f), Color.white, "<<  REFUGE BAY", 1.15f, true, Color.white);
+
+        // Battery lamp half way round the last bend, so that the walk after the blackout has something to aim for.
+        SteadyGreenLamp(new Vector3(-2.05f, 2.75f, RouteMarkerZ), 6f, 0.9f);
+    }
+
+    void DirectionSign(float z, int side)
+    {
+        int metres = Mathf.RoundToInt((XcutZ - z + ShaftX) / 5f) * 5;
+        string text = (side > 0 ? "<<  ESCAPE ROUTE" : "ESCAPE ROUTE  >>") + "\nSHAFT " + metres + " m";
+        Sign("RouteSign", staticRoot, new Vector3(side * 2.12f, 1.75f, z), Quaternion.Euler(0f, side * 90f, 0f), new Vector2(1.2f, 0.5f),
+             new Color(0f, 0.45f, 0.2f), Color.white, text, 0.95f, true, Color.white);
+    }
+
+    void SteadyGreenLamp(Vector3 p, float range, float intensity)
+    {
+        Color green = new Color(0.45f, 1f, 0.62f);
+        using (bender.Rigid(p.z, staticRoot, envRoot))
+        {
+            Box("RouteLampBase", staticRoot, p + Vector3.up * 0.09f, new Vector3(0.18f, 0.06f, 0.18f), mDarkMetal);
+            Prim(PrimitiveType.Sphere, "RouteLampLens", staticRoot, p, new Vector3(0.14f, 0.12f, 0.14f), Glow(green));
+            Light l = PointLight("RouteLamp", envRoot, p + Vector3.down * 0.15f, green, range, intensity);
+            dresser.Halo(envRoot, p, l, green, glows, 0.3f, 0.8f, false);
+        }
+    }
+
+    // Concrete kerb beside the drainage channel of the floor, with steel gratings over the channel.
+    void BuildDrain()
+    {
+        const float kerbX = -1.905f, step = 0.5f;
+        CmvrCaveKit.MeshBuilder kerb = new CmvrCaveKit.MeshBuilder(1);
+        List<Vector3> line = new List<Vector3>();
+        int steps = Mathf.RoundToInt((DrainToZ - DrainFromZ) / step);
+        for (int i = 0; i <= steps; i++) line.Add(new Vector3(0f, 0f, (DrainToZ - DrainFromZ) * i / steps));
+        Vector2[] profile = { new Vector2(-0.03f, -0.12f), new Vector2(0.03f, -0.12f), new Vector2(0.03f, 0.035f), new Vector2(0.02f, 0.045f), new Vector2(-0.03f, 0.045f) };
+        CmvrCaveKit.Sweep(kerb, 0, profile, true, line, Vector3.up, false, true, Color.white);
+        CmvrCaveKit.Spawn("DrainKerb", staticRoot, kerb.ToMesh(runtimeAssets, "DrainKerb"), mConcrete, new Vector3(kerbX, 0f, DrainFromZ), Quaternion.identity);
+
+        // One mesh for all gratings: two side bars and nine cross bars.
+        CmvrCaveKit.MeshBuilder grate = new CmvrCaveKit.MeshBuilder(1);
+        Vector2[] bar = { new Vector2(-0.011f, -0.011f), new Vector2(0.011f, -0.011f), new Vector2(0.011f, 0.011f), new Vector2(-0.011f, 0.011f) };
+        const float halfWidth = 0.13f, halfLength = 0.4f;
+        foreach (float x in new[] { -halfWidth, halfWidth })
+            CmvrCaveKit.Sweep(grate, 0, bar, true, new List<Vector3> { new Vector3(x, 0f, -halfLength), new Vector3(x, 0f, halfLength) }, Vector3.up, false, true, Color.white);
+        for (int i = 0; i < 9; i++)
+        {
+            float z = Mathf.Lerp(-halfLength + 0.03f, halfLength - 0.03f, i / 8f);
+            CmvrCaveKit.Sweep(grate, 0, bar, true, new List<Vector3> { new Vector3(-halfWidth, 0f, z), new Vector3(halfWidth, 0f, z) }, Vector3.up, false, false, Color.white);
+        }
+        Mesh grateMesh = grate.ToMesh(runtimeAssets, "DrainGrate");
+        for (float z = DrainFromZ + 1.4f; z < DrainToZ; z += 4f)
+            CmvrCaveKit.Spawn("DrainGrate", staticRoot, grateMesh, mDarkMetal, new Vector3(kerbX - 0.03f - halfWidth, 0.034f, z), Quaternion.identity);
+    }
+
+    // Concrete-lined recess with a bench, water and a stretcher. The rib is left open here (see BuildDrift), and the
+    // portal frame covers the edges of the opening. The trainee cannot walk in: it lies outside the walking limit.
+    void BuildRefugeBay()
+    {
+        const float half = 1.3f, front = 2.2f, frameBack = 3.04f, back = 4.4f, height = 2.05f;
+        Vector3 o = new Vector3(0f, 0f, RefugeZ);
+        Material amber = Glow(new Color(0.85f, 0.65f, 0.05f)), canvas = Lit(new Color(0.62f, 0.36f, 0.12f), null, 1f, 0.1f);
+        Material water = Lit(new Color(0.12f, 0.3f, 0.55f), null, 1f, 0.45f);
+        Color light = new Color(0.7f, 1f, 0.8f);
+
+        using (bender.Rigid(RefugeZ, staticRoot, envRoot))
+        {
+            Box("RefugeFloor", staticRoot, o + new Vector3((front + back) * 0.5f, 0f, 0f), new Vector3(back - front, 0.06f, half * 2f + 0.3f), mConcrete);
+            Box("RefugeBack", staticRoot, o + new Vector3(back + 0.06f, height * 0.5f, 0f), new Vector3(0.12f, height + 0.3f, half * 2f + 0.3f), mConcrete);
+            Box("RefugeRoof", staticRoot, o + new Vector3((frameBack + back) * 0.5f, height + 0.08f, 0f), new Vector3(back - frameBack, 0.16f, half * 2f + 0.3f), mConcrete);
+            Box("RefugeHeader", staticRoot, o + new Vector3((front + frameBack) * 0.5f, height + 0.36f, 0f), new Vector3(frameBack - front, 0.72f, half * 2f), mConcrete);
+            foreach (float side in new[] { -1f, 1f })
+            {
+                Box("RefugeSide", staticRoot, o + new Vector3((frameBack + back) * 0.5f, height * 0.5f, side * (half + 0.08f)), new Vector3(back - frameBack, height + 0.3f, 0.16f), mConcrete);
+                Box("RefugeJamb", staticRoot, o + new Vector3((front + frameBack) * 0.5f, 1.32f, side * (half + 0.275f)), new Vector3(frameBack - front, 2.9f, 0.55f), mConcrete);
+                Box("RefugeEdge", staticRoot, o + new Vector3(front - 0.004f, 1.05f, side * (half + 0.08f)), new Vector3(0.008f, 1.7f, 0.07f), amber);
+                Box("BenchLeg", staticRoot, o + new Vector3(4.12f, 0.23f, side * 0.95f), new Vector3(0.36f, 0.4f, 0.08f), mTimber);
+            }
+            Box("BenchSeat", staticRoot, o + new Vector3(4.12f, 0.455f, 0f), new Vector3(0.44f, 0.05f, 2.3f), mTimber);
+            Rod("WaterCan", staticRoot, o + new Vector3(3.3f, 0.03f, -0.98f), o + new Vector3(3.3f, 0.62f, -0.98f), 0.36f, water);
+            Rod("WaterCanLid", staticRoot, o + new Vector3(3.3f, 0.62f, -0.98f), o + new Vector3(3.3f, 0.66f, -0.98f), 0.2f, mDarkMetal);
+            Box("StoreBox", staticRoot, o + new Vector3(4.1f, 0.6f, -0.75f), new Vector3(0.34f, 0.24f, 0.46f), mYellow);
+
+            // Stretcher standing against the side wall.
+            foreach (float x in new[] { -0.2f, 0.2f })
+                Rod("StretcherPole", staticRoot, o + new Vector3(3.6f + x, 0.03f, 1.05f), o + new Vector3(3.6f + x, 1.85f, 1.22f), 0.035f, mTimber);
+            Box("StretcherCanvas", staticRoot, o + new Vector3(3.6f, 0.95f, 1.135f), new Vector3(0.4f, 1.45f, 0.02f), canvas, Quaternion.Euler(5.3f, 0f, 0f));
+
+            Sign("RefugeSign", staticRoot, o + new Vector3(front - 0.02f, height + 0.17f, 0f), Quaternion.Euler(0f, 90f, 0f), new Vector2(1.5f, 0.3f),
+                 new Color(0f, 0.45f, 0.2f), Color.white, "REFUGE BAY", 1.6f, true, Color.white);
+
+            Vector3 lens = o + new Vector3(3.5f, height - 0.05f, 0f);
+            Box("RefugeLampHousing", staticRoot, lens + Vector3.up * 0.03f, new Vector3(0.2f, 0.05f, 0.5f), mDarkMetal);
+            Box("RefugeLampLens", staticRoot, lens, new Vector3(0.14f, 0.03f, 0.4f), Glow(light));
+            Light l = PointLight("RefugeLamp", envRoot, lens + Vector3.down * 0.25f, light, 7f, 1.3f);
+            dresser.Halo(envRoot, lens + Vector3.down * 0.04f, l, light, glows, 0.25f, 0.8f, false);
+        }
+    }
+}

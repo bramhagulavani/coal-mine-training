@@ -116,7 +116,7 @@ using TMPro;
 using CoalMineVR.Conveyor;
 using CoalMineVR.MineSim;
 
-public class MineSimulationManager : MonoBehaviour
+public partial class MineSimulationManager : MonoBehaviour
 {
     // ---------------------------------------------------------------- Inspector
     [Header("Trainee & Session")]
@@ -134,8 +134,8 @@ public class MineSimulationManager : MonoBehaviour
     [SerializeField] private float gyroSensitivity = 1.0f;
 
     [Header("Curved Tunnel")]
-    [Tooltip("On: the route winds through three bends. Leave this off until milestone T2 bends the mine itself. AR marker mode always uses the straight tunnel.")]
-    [SerializeField] private bool curvedTunnel = false;
+    [Tooltip("On: the drift winds through three bends on the way to the junction. Off: the short straight drift. AR marker mode always uses the straight drift.")]
+    [SerializeField] private bool curvedTunnel = true;
     [Tooltip("Turns the view with a bend while the trainee pushes forward and is not looking around. Not used in AR marker mode.")]
     [SerializeField] private bool bendTurnHelp = true;
 
@@ -298,7 +298,7 @@ public class MineSimulationManager : MonoBehaviour
     private readonly List<Transform> rubble = new List<Transform>();
     private readonly List<Vector3> rubbleTargets = new List<Vector3>();
     private readonly List<Rigidbody> looseRocks = new List<Rigidbody>();
-    private ParticleSystem dustBurst, gritFall, gasHaze, sparks, leftSmoke, slabDust;
+    private ParticleSystem dustBurst, gritFall, sparks, leftSmoke, slabDust;
     private readonly List<Light> beaconLights = new List<Light>();
     private readonly List<float> beaconZ = new List<float>();      // mine z of each beacon
     private readonly List<Material> beaconMats = new List<Material>();
@@ -1879,6 +1879,7 @@ public class MineSimulationManager : MonoBehaviour
         mDarkMetal = lib.darkM;
 
         dresser = new CmvrCaveKit.Dresser(runtimeAssets, lib, staticRoot);
+        bender = new MineBender(path, runtimeAssets);
         rockMeshes = new Mesh[6];
         for (int i = 0; i < rockMeshes.Length; i++) rockMeshes[i] = CmvrCaveKit.Rock(runtimeAssets, 300 + i * 17, 6);
 
@@ -1895,6 +1896,13 @@ public class MineSimulationManager : MonoBehaviour
         BuildJunctionSignage();
         BuildShaftAndCage();
 
+        // Everything above is built straight, in mine space. The curve is applied once, before the static batch.
+        if (!path.IsStraight)
+        {
+            BuildEscapeDrift();
+            BendMine();
+        }
+
         // Merge all static meshes that share materials -> far fewer draw calls on mobile.
         // TextMeshPro meshes are rebuilt at runtime, so they are excluded from the batch.
         List<GameObject> batch = new List<GameObject>();
@@ -1905,6 +1913,8 @@ public class MineSimulationManager : MonoBehaviour
         // Under envRoot, not staticRoot: the belt moves, so it must stay out of the static batch.
         conveyor = CoalConveyor.Create(envRoot, new ConveyorSpace(ConveyorStartZ, ConveyorEndZ, ConveyorInnerX, ConveyorOuterX),
                                        () => conveyorSettings, lib, GetParticleMaterial(), cam.transform);
+        // The whole belt lies on one straight and works in its own space, so only its root moves.
+        if (!path.IsStraight) Place(conveyor.transform, conveyor.transform.position, Quaternion.identity);
         if (conveyorSettings.runAtStart) conveyor.StartAtFullSpeed();
 
         // Floating coal-dust motes hanging in the cap-lamp beam.
@@ -1939,7 +1949,8 @@ public class MineSimulationManager : MonoBehaviour
     {
         float len = DriftEndZ - DriftStartZ;
         float midZ = (DriftStartZ + DriftEndZ) * 0.5f;
-        ColliderBox("DriftFloorCollider", staticRoot, new Vector3(0f, -0.1f, midZ), new Vector3(DriftHalfWidth * 2f + 0.6f, 0.2f, len + 0.6f));
+        if (!path.IsStraight) BuildCurvedDriftFloor();
+        else ColliderBox("DriftFloorCollider", staticRoot, new Vector3(0f, -0.1f, midZ), new Vector3(DriftHalfWidth * 2f + 0.6f, 0.2f, len + 0.6f));
 
         float z0 = DriftStartZ - 0.2f;
         driftTunnel = new CmvrCaveKit.Tunnel
@@ -1955,6 +1966,7 @@ public class MineSimulationManager : MonoBehaviour
             drainOffset = -2.0f,
             puddles = 0.38f
         };
+        if (!path.IsStraight) driftTunnel.openings.Add(new Vector4(1f, RefugeZ - RefugeHalfOpening - z0, RefugeZ + RefugeHalfOpening - z0, 0f));
         CmvrCaveKit.Spawn("IntakeDriftShell", staticRoot, driftTunnel.Build(runtimeAssets, "IntakeDriftShell"), lib.Shell(),
                           Vector3.zero, Quaternion.identity, Vector3.one);
 
@@ -1972,13 +1984,16 @@ public class MineSimulationManager : MonoBehaviour
         Mesh lagging = CmvrCaveKit.MeshLagging(runtimeAssets, 2.2f, legH, rise, 0.085f, 1.65f, 3f);
         for (float z = DriftStartZ + 1.5f; z <= DriftEndZ - 1f; z += 3f)
         {
-            CmvrCaveKit.Spawn("SteelArch", staticRoot, arch, mSteel, new Vector3(0f, 0f, z), Quaternion.identity);
-            foreach (float s in new[] { -1f, 1f })
+            using (bender.Rigid(z, staticRoot))
             {
-                dresser.Box("ArchFootPlate", new Vector3(s * 2.2f, 0.03f, z), Quaternion.identity, new Vector3(0.32f, 0.06f, 0.28f), mDarkMetal);
-                dresser.Box("ArchSplice", new Vector3(s * 2.2f, legH + 0.05f, z), Quaternion.identity, new Vector3(0.19f, 0.26f, 0.15f), mDarkMetal);
-                dresser.Box("SpliceClamp", new Vector3(s * 2.2f, legH + 0.13f, z), Quaternion.identity, new Vector3(0.21f, 0.03f, 0.17f), mSteel);
-                CmvrCaveKit.Spawn("CrownWedge", staticRoot, dresser.WedgeMesh, mTimber, new Vector3(s * 0.38f, legH + rise + 0.075f, z - 0.16f), Quaternion.identity);
+                CmvrCaveKit.Spawn("SteelArch", staticRoot, arch, mSteel, new Vector3(0f, 0f, z), Quaternion.identity);
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    dresser.Box("ArchFootPlate", new Vector3(s * 2.2f, 0.03f, z), Quaternion.identity, new Vector3(0.32f, 0.06f, 0.28f), mDarkMetal);
+                    dresser.Box("ArchSplice", new Vector3(s * 2.2f, legH + 0.05f, z), Quaternion.identity, new Vector3(0.19f, 0.26f, 0.15f), mDarkMetal);
+                    dresser.Box("SpliceClamp", new Vector3(s * 2.2f, legH + 0.13f, z), Quaternion.identity, new Vector3(0.21f, 0.03f, 0.17f), mSteel);
+                    CmvrCaveKit.Spawn("CrownWedge", staticRoot, dresser.WedgeMesh, mTimber, new Vector3(s * 0.38f, legH + rise + 0.075f, z - 0.16f), Quaternion.identity);
+                }
             }
             if (z + 3f <= DriftEndZ - 1f)
                 CmvrCaveKit.Spawn("WeldMeshLagging", staticRoot, lagging, lib.galvMesh, new Vector3(0f, 0f, z), Quaternion.identity);
@@ -1988,7 +2003,7 @@ public class MineSimulationManager : MonoBehaviour
             if (zb < DriftEndZ - 0.5f)
             {
                 float a = zb - z0;
-                dresser.RockBolt(driftTunnel.RibPoint(a, 1, 1.95f) + Vector3.left * 0.02f, Vector3.left);
+                if (!driftTunnel.InOpening(1, a, 0.3f)) dresser.RockBolt(driftTunnel.RibPoint(a, 1, 1.95f) + Vector3.left * 0.02f, Vector3.left);
                 dresser.RockBolt(driftTunnel.RibPoint(a, -1, 1.95f) + Vector3.right * 0.02f, Vector3.right);
                 Vector3 rr = driftTunnel.RoofPoint(a, 1.95f), rl = driftTunnel.RoofPoint(a, -1.95f);
                 dresser.RockBolt(rr + new Vector3(-0.02f, -0.02f, 0f), new Vector3(-0.7f, -1f, 0f));
@@ -2032,7 +2047,8 @@ public class MineSimulationManager : MonoBehaviour
         Light l = PointLight("RoofLight", envRoot, pos + Vector3.down * 0.2f, TungstenWarm, 9.5f, 1.8f);
         roofLights.Add(l);
         roofLightZ.Add(pos.z);
-        dresser.Lamp(envRoot, pos, 3.26f, lens, l, TungstenWarm, glows, 0.38f);
+        bender.Anchor(l.transform, pos.z);
+        using (bender.Rigid(pos.z, staticRoot, envRoot)) dresser.Lamp(envRoot, pos, 3.26f, lens, l, TungstenWarm, glows, 0.38f);
     }
 
     // T-junction cross-cut: displaced shell along +X (coal face at the left end, open to the
@@ -2102,10 +2118,10 @@ public class MineSimulationManager : MonoBehaviour
         dresser.PipeRun("AirMain", airA, airB, 0.06f, lib.airPipeM, 4f, Vector3.left);
         Vector3 wA = new Vector3(-2.04f, 0.86f, DriftStartZ + 0.5f), wB = new Vector3(-2.04f, 0.86f, DriftEndZ - 0.6f);
         dresser.PipeRun("WaterMain", wA, wB, 0.042f, lib.waterPipeM, 6f, Vector3.left);
-        dresser.Gauge(new Vector3(-2.02f, 0.61f, -6.0f), Vector3.right, 35f);
-        dresser.Gauge(new Vector3(-2.02f, 0.61f, 21.6f), Vector3.right, -20f);
-        dresser.Valve(new Vector3(-2.04f, 0.86f, 8.2f), Vector3.forward, 0.042f);
-        dresser.Valve(new Vector3(-2.02f, 0.55f, 30.2f), Vector3.forward, 0.06f);
+        using (bender.Rigid(-6.0f, staticRoot)) dresser.Gauge(new Vector3(-2.02f, 0.61f, -6.0f), Vector3.right, 35f);
+        using (bender.Rigid(21.6f, staticRoot)) dresser.Gauge(new Vector3(-2.02f, 0.61f, 21.6f), Vector3.right, -20f);
+        using (bender.Rigid(8.2f, staticRoot)) dresser.Valve(new Vector3(-2.04f, 0.86f, 8.2f), Vector3.forward, 0.042f);
+        using (bender.Rigid(30.2f, staticRoot)) dresser.Valve(new Vector3(-2.02f, 0.55f, 30.2f), Vector3.forward, 0.06f);
 
         List<float> straps = new List<float>();
         for (float z = DriftStartZ + 1.5f; z <= 16f; z += 3f) straps.Add(z - (DriftStartZ + 0.5f));
@@ -2118,7 +2134,7 @@ public class MineSimulationManager : MonoBehaviour
     void BuildDistanceMarkers()
     {
         Color amber = new Color(1f, 0.78f, 0.12f);
-        for (int m = 10; m <= 40; m += 10)
+        for (int m = 10; m <= DriftEndZ - DriftStartZ; m += 10)
         {
             float z = DriftStartZ + m;
             Sign("DistanceMarker" + m, staticRoot, new Vector3(2.16f, 2.0f, z), Quaternion.Euler(0f, 90f, 0f), new Vector2(0.62f, 0.3f),
@@ -2317,6 +2333,13 @@ public class MineSimulationManager : MonoBehaviour
         return CmvrCaveKit.Spawn(model, parent, mesh, material, position, Quaternion.identity);
     }
 
+    ParticleSystem GasHaze(Transform root, float z, float length, float rate, int count)
+    {
+        return Particles("GasHaze", root, new Vector3(0f, 1.4f, z), new Color(0.45f, 0.5f, 0.4f, 0.22f),
+                         new Color(0.3f, 0.34f, 0.28f, 0f), 7f, 0.15f, new Vector2(2f, 3.5f), rate, -0.005f,
+                         ParticleSystemShapeType.Box, new Vector3(4.2f, 2.4f, length), count, true, 1.6f);
+    }
+
     void BuildGasZone()
     {
         Transform root = new GameObject("GasZone").transform;
@@ -2332,9 +2355,8 @@ public class MineSimulationManager : MonoBehaviour
              new Color(0.95f, 0.85f, 0.1f), Color.black, "VENTILATION BRATTICE\nDO NOT DAMAGE", 0.9f);
 
         // Gas haze filling the drift once the pocket ruptures.
-        gasHaze = Particles("GasHaze", root, new Vector3(0f, 1.4f, 23.5f), new Color(0.45f, 0.5f, 0.4f, 0.22f),
-                            new Color(0.3f, 0.34f, 0.28f, 0f), 7f, 0.15f, new Vector2(2f, 3.5f), 18f, -0.005f,
-                            ParticleSystemShapeType.Box, new Vector3(4.2f, 2.4f, 16f), 140, true, 1.6f);
+        if (path.IsStraight) gasHazeSections.Add(GasHaze(root, 23.5f, 16f, 18f, 140));
+        else BuildGasHazeSections(root);
         sparks = Particles("ShortCircuitSparks", root, new Vector3(0.9f, RoofHeight - 0.25f, 20f), new Color(1f, 0.85f, 0.4f, 1f),
                            new Color(1f, 0.35f, 0.05f, 0f), 0.7f, 3.5f, new Vector2(0.02f, 0.05f), 0f, 1.6f,
                            ParticleSystemShapeType.Cone, new Vector3(1f, 1f, 1f), 120, false, 0.6f);
@@ -2344,6 +2366,7 @@ public class MineSimulationManager : MonoBehaviour
         Vector3[] beacons = { new Vector3(-2.05f, 2.75f, 17.5f), new Vector3(2.05f, 2.75f, 24f), new Vector3(-2.05f, 2.75f, 31f), new Vector3(2.05f, 2.75f, 9.5f) };
         foreach (Vector3 p in beacons)
         {
+            using MineBender.Group unit = bender.Rigid(p.z, staticRoot, root, envRoot);
             Box("BeaconBase", staticRoot, p + Vector3.down * 0.1f, new Vector3(0.16f, 0.08f, 0.16f), mDarkMetal);
             Material dome = Glow(new Color(0.25f, 0.03f, 0.03f));
             beaconMats.Add(dome);
@@ -2373,6 +2396,7 @@ public class MineSimulationManager : MonoBehaviour
         Transform root = new GameObject("SelfRescuerStation").transform;
         root.SetParent(envRoot, false);
         Vector3 p = new Vector3(2.0f, 1.25f, StationZ);
+        using MineBender.Group unit = bender.Rigid(StationZ, staticRoot, root, envRoot);
 
         Material body = Lit(new Color(0.06f, 0.42f, 0.2f), null, 1f, 0.45f, 0.2f);
         GameObject cabinet = Box("SCSRCabinet", root, p, new Vector3(0.4f, 1.1f, 0.9f), body, null, true);
@@ -4121,7 +4145,7 @@ public class MineSimulationManager : MonoBehaviour
 
         // The fall shears the brattice and ruptures a gas pocket; cables short out.
         Play(clipHiss, 1f);
-        if (gasHaze != null) gasHaze.Play();
+        foreach (ParticleSystem haze in gasHazeSections) haze.Play();
         yield return new WaitForSeconds(0.5f);
         Play(clipSpark, 1f);
         if (sparks != null) sparks.Emit(90);
@@ -4258,7 +4282,6 @@ public class MineSimulationManager : MonoBehaviour
         smokeMaze.SetEscapeHeading(MineToWorldRot(Quaternion.identity, basePos.z) * Vector3.forward);
 
         // Drift AABB between the fall and the cross-cut, in world space (AR marker mode included).
-        // On the curved route one box cannot follow the bends: T2 replaces it with local limits.
         float hx = DriftHalfWidth - 0.3f;
         float z0 = CollapseZ + 2f, z1 = XcutZ + XcutHalfDepth;
         Bounds b = new Bounds(MineToWorld(new Vector3(-hx, 0.2f, z0)), Vector3.zero);
@@ -4266,6 +4289,8 @@ public class MineSimulationManager : MonoBehaviour
         b.Encapsulate(MineToWorld(new Vector3(-hx, 2.6f, z1)));
         b.Encapsulate(MineToWorld(new Vector3(hx, 2.6f, z1)));
         smokeMaze.SetTunnelBounds(b);
+        // One box and one heading cannot follow the bends, so the maze asks for the local ones instead.
+        if (!path.IsStraight) smokeMaze.SetRoute(LocalEscapeHeading, KeepBoardInDrift);
 
         if (!smokeMaze.StartSmokeEvacuation(OnSmokeMazeComplete)) return false;
         smokeMazeActive = true;
@@ -4931,6 +4956,7 @@ public class MineSimulationManager : MonoBehaviour
             Quaternion sway = Quaternion.Euler(Mathf.Sin(capLampSwayPhase) * amp * 0.6f, Mathf.Sin(capLampSwayPhase * 0.5f) * amp, 0f);
             capLamp.transform.rotation = capLampRot * sway;
         }
+        if (tunnelLights != null) tunnelLights.Update(basePos);
         glows.Update(cam, 1f);
         if (dustMotes != null && dustMotes.transform.parent != cam.transform)
             dustMotes.transform.SetParent(cam.transform, false);
@@ -4988,6 +5014,8 @@ public class MineSimulationManager : MonoBehaviour
         { basePos = new Vector3(0f, EyeHeight, XcutZ - 1.2f); yaw = path.YawAt(basePos.z); pitch = 0f; }
         if (GUILayout.Button("6  Teleport to shaft landing") && maskOn && phase == Phase.Wayfinding)
         { basePos = new Vector3(ShaftX - 2.5f, EyeHeight, XcutZ); yaw = path.YawAt(basePos.z) + 90f; pitch = 0f; }
+        if (!path.IsStraight && GUILayout.Button("7  Middle of the last bend") && maskOn && phase == Phase.Wayfinding)
+        { basePos = new Vector3(0f, EyeHeight, 61f); yaw = path.YawAt(basePos.z); pitch = 0f; }
         if (GUILayout.Button("Show debrief now")) { survived = maskOn; outcomeReason = "[DEV] Debrief forced."; ShowDebrief(); }
         GUILayout.EndArea();
     }

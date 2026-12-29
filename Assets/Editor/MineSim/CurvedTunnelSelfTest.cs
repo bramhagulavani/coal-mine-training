@@ -5,7 +5,8 @@ using UnityEngine;
 namespace CoalMineVR.MineSim.Editor
 {
     /// <summary>
-    /// Checks the route of the Scenario 1 tunnel without a scene: positions, joins, conversions and walking.
+    /// Checks the route of the Scenario 1 tunnel without a scene: positions, joins, conversions, walking and the
+    /// bend pass, which gets a plain test tube instead of the mine.
     /// It cannot judge how the walk feels or looks.
     /// </summary>
     public static class CurvedTunnelSelfTest
@@ -44,6 +45,8 @@ namespace CoalMineVR.MineSim.Editor
             yield return EqualSpeed(curved);
             yield return TurnHelp(curved);
             foreach ((string, bool, string) result in Clearance(curved)) yield return result;
+            foreach ((string, bool, string) result in BendPass(curved)) yield return result;
+            yield return FloorCover(curved);
             yield return StraightIsUnchanged(MinePath.Straight());
         }
 
@@ -231,6 +234,157 @@ namespace CoalMineVR.MineSim.Editor
             }
             yield return ("Rock remains between separate tunnel runs", runs > 7f, runs.ToString("F2") + " m at the narrowest place");
             yield return ("Rock remains between the cross-cut and the bends", block > 1.5f, block.ToString("F2") + " m at z " + blockZ.ToString("F1"));
+        }
+
+        // ------------------------------------------------------------------
+        //  Bend pass
+        // ------------------------------------------------------------------
+        private const float TubeRadius = 2.5f;
+        private const int TubeSides = 12;
+
+        /// <summary>Bends a straight tube with inward triangles, and a small object beside its wall.</summary>
+        private static List<(string, bool, string)> BendPass(MinePath path)
+        {
+            List<(string, bool, string)> results = new List<(string, bool, string)>();
+            List<Object> assets = new List<Object>();
+            GameObject root = new GameObject("CurvedTunnelSelfTest") { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                Mesh source = Tube(path.DriftEndZ);
+                assets.Add(source);
+                GameObject tube = new GameObject("Tube");
+                tube.transform.SetParent(root.transform, false);
+                tube.AddComponent<MeshFilter>().sharedMesh = source;
+                tube.AddComponent<MeshRenderer>().sharedMaterials = new Material[1];
+
+                const float signZ = 37f;
+                Transform sign = new GameObject("Sign").transform;
+                sign.SetParent(root.transform, false);
+                sign.SetPositionAndRotation(new Vector3(2.1f, 1.7f, signZ), Quaternion.Euler(0f, 90f, 0f));
+
+                MineBender bender = new MineBender(path, assets);
+                bender.AddLong(MineBender.SurfacePieceLength, "Tube");
+                bender.Apply(root.transform);
+
+                Dictionary<(Vector3Int, Vector3Int), int> edges = new Dictionary<(Vector3Int, Vector3Int), int>();
+                int triangles = 0, turned = 0, pieces = 0;
+                float offWall = 0f, offCurve = 0f;
+                float flatSide = TubeRadius * Mathf.Cos(Mathf.PI / TubeSides);      // middle of a side of the tube
+                foreach (MeshFilter filter in root.GetComponentsInChildren<MeshFilter>())
+                {
+                    pieces++;
+                    List<Vector3> points = new List<Vector3>(), normals = new List<Vector3>();
+                    filter.sharedMesh.GetVertices(points);
+                    filter.sharedMesh.GetNormals(normals);
+                    Vector3[] mine = new Vector3[points.Count];
+                    for (int i = 0; i < mine.Length; i++)
+                    {
+                        mine[i] = path.ToMine(points[i], NearestZ(path, points[i]));
+                        float radius = new Vector2(mine[i].x, mine[i].y).magnitude;
+                        offWall = Mathf.Max(offWall, Mathf.Max(radius - TubeRadius, flatSide - radius));
+                    }
+                    int[] index = filter.sharedMesh.GetTriangles(0);
+                    for (int i = 0; i < index.Length; i += 3)
+                    {
+                        Vector3 a = points[index[i]], b = points[index[i + 1]], c = points[index[i + 2]];
+                        triangles++;
+                        if (Vector3.Dot(Vector3.Cross(b - a, c - a), normals[index[i]] + normals[index[i + 1]] + normals[index[i + 2]]) <= 0f) turned++;
+                        Vector3 centre = (a + b + c) / 3f, mineCentre = (mine[index[i]] + mine[index[i + 1]] + mine[index[i + 2]]) / 3f;
+                        offCurve = Mathf.Max(offCurve, (path.ToWorld(mineCentre) - centre).magnitude);
+                        Count(edges, a, b);
+                        Count(edges, b, c);
+                        Count(edges, c, a);
+                    }
+                }
+                int open = 0;
+                foreach (int count in edges.Values)
+                    if (count % 2 != 0) open++;
+
+                results.Add(("Bent walls have no gap", pieces > 20 && open == 2 * TubeSides,
+                             pieces + " pieces, " + open + " open edges, " + 2 * TubeSides + " of them at the two ends"));
+                results.Add(("Bent walls keep their side and their distance", turned == 0 && offWall < 0.002f && offCurve < 0.02f,
+                             turned + " of " + triangles + " triangles turned, " + (offWall * 1000f).ToString("F2") + " mm from the wall, corners cut by " + (offCurve * 1000f).ToString("F1") + " mm"));
+
+                Vector3 place = path.ToMine(sign.position, signZ);
+                float moved = (place - new Vector3(2.1f, 1.7f, signZ)).magnitude;
+                float angle = Quaternion.Angle(sign.rotation, Quaternion.Euler(0f, path.YawAt(signZ) + 90f, 0f));
+                results.Add(("Small objects move and turn with the route", moved < 0.001f && angle < 0.1f && sign.lossyScale == Vector3.one,
+                             (moved * 1000f).ToString("F2") + " mm and " + angle.ToString("F2") + " degrees off"));
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+                foreach (Object asset in assets) Object.DestroyImmediate(asset);
+            }
+            return results;
+        }
+
+        private static Mesh Tube(float end)
+        {
+            List<Vector3> points = new List<Vector3>(), normals = new List<Vector3>();
+            List<int> triangles = new List<int>();
+            const int rings = 40;
+            for (int r = 0; r <= rings; r++)
+                for (int s = 0; s < TubeSides; s++)
+                {
+                    float angle = s * 2f * Mathf.PI / TubeSides;
+                    Vector3 outward = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0f);
+                    points.Add(outward * TubeRadius + Vector3.forward * Mathf.Lerp(MinePath.StartZ, end, r / (float)rings));
+                    normals.Add(-outward);
+                    if (r == rings) continue;
+                    int a = r * TubeSides + s, b = r * TubeSides + (s + 1) % TubeSides;
+                    triangles.AddRange(new[] { a, a + TubeSides, b, b, a + TubeSides, b + TubeSides });
+                }
+            Mesh mesh = new Mesh { name = "Tube" };
+            mesh.SetVertices(points);
+            mesh.SetNormals(normals);
+            mesh.SetTriangles(triangles, 0);
+            return mesh;
+        }
+
+        /// <summary>Counts the triangles at an edge. An odd number is an open edge. Points closer than 5 mm count as one.</summary>
+        private static void Count(Dictionary<(Vector3Int, Vector3Int), int> edges, Vector3 a, Vector3 b)
+        {
+            Vector3Int from = Vector3Int.RoundToInt(a * 200f), to = Vector3Int.RoundToInt(b * 200f);
+            if (from == to) return;
+            bool swap = from.x != to.x ? from.x > to.x : from.y != to.y ? from.y > to.y : from.z > to.z;
+            (Vector3Int, Vector3Int) key = swap ? (to, from) : (from, to);
+            edges.TryGetValue(key, out int count);
+            edges[key] = count + 1;
+        }
+
+        private static float NearestZ(MinePath path, Vector3 world)
+        {
+            float best = 0f, distance = float.MaxValue;
+            for (float z = MinePath.StartZ; z <= path.DriftEndZ; z += 1f)
+            {
+                float d = FlatDistance(world, path.ToWorld(new Vector3(0f, 0f, z)));
+                if (d >= distance) continue;
+                distance = d;
+                best = z;
+            }
+            return best;
+        }
+
+        private static (string, bool, string) FloorCover(MinePath path)
+        {
+            const float halfWidth = 2.8f;
+            List<Vector2> boxes = MineBender.FloorBoxes(path, MinePath.StartZ, path.DriftEndZ, halfWidth);
+            int points = 0, holes = 0;
+            for (float z = MinePath.StartZ; z <= path.DriftEndZ; z += 0.1f)
+                for (float x = -2.4f; x <= 2.41f; x += 0.2f)
+                {
+                    Vector3 world = path.ToWorld(new Vector3(x, 0f, z));
+                    bool covered = false;
+                    foreach (Vector2 box in boxes)
+                    {
+                        Vector3 local = Quaternion.Inverse(path.RotationAt(box.x)) * (world - path.ToWorld(new Vector3(0f, 0f, box.x)));
+                        if (Mathf.Abs(local.x) <= halfWidth && Mathf.Abs(local.z) <= box.y * 0.5f) { covered = true; break; }
+                    }
+                    points++;
+                    if (!covered) holes++;
+                }
+            return ("The floor collider covers the whole route", holes == 0, boxes.Count + " boxes, " + holes + " holes at " + points + " points");
         }
 
         // ------------------------------------------------------------------

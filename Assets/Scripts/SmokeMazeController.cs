@@ -163,6 +163,9 @@ public class SmokeMazeController : MonoBehaviour
     private Vector3 escapeHeading = Vector3.forward;
     private bool hasBounds;
     private Bounds tunnelBounds;
+    // Set only for a tunnel that bends: local heading and local limits, asked again every frame.
+    private Func<Vector3> routeHeading;
+    private Func<Vector3, Vector3> routeLimit;
 
     // Generated objects, all released by Cleanup().
     private readonly List<Texture2D> generatedTextures = new List<Texture2D>();
@@ -225,6 +228,7 @@ public class SmokeMazeController : MonoBehaviour
     private TextMeshPro distanceLabel;
     private int lastDistanceTenths = -1;
     private Vector3 nodeDir;            // world-space horizontal bearing of the active chevron
+    private float nodeYaw;              // offset of the active board from the escape heading, degrees
     private float nodeHeight;           // height offset relative to the camera
 
     // =====================================================================================
@@ -322,6 +326,15 @@ public class SmokeMazeController : MonoBehaviour
     public void ClearTunnelBounds()
     {
         hasBounds = false;
+    }
+
+    /// <summary>For a tunnel that bends. <paramref name="heading"/> returns the world direction of escape where the
+    /// trainee stands now, and <paramref name="limit"/> moves a world point into the tunnel there. Both replace the
+    /// fixed heading and bounds. Pass null for both to go back to those.</summary>
+    public void SetRoute(Func<Vector3> heading, Func<Vector3, Vector3> limit)
+    {
+        routeHeading = heading;
+        routeLimit = limit;
     }
 
     void OnDisable()
@@ -705,6 +718,7 @@ public class SmokeMazeController : MonoBehaviour
     // =====================================================================================
     Vector3 BaseHeading()
     {
+        if (routeHeading != null) return routeHeading();
         if (hasHeading) return escapeHeading;
         Vector3 fwd = cam.transform.forward;
         fwd.y = 0f;
@@ -717,9 +731,8 @@ public class SmokeMazeController : MonoBehaviour
         DestroyCurrentNode();
         if (cam == null || nodesCleared >= NodeYawOffsets.Length) return;
 
-        nodeDir = Quaternion.Euler(0f, NodeYawOffsets[nodesCleared], 0f) * BaseHeading();
-        nodeDir.y = 0f;
-        nodeDir.Normalize();
+        nodeYaw = NodeYawOffsets[nodesCleared];
+        AimNode();
         nodeHeight = UnityEngine.Random.Range(-0.25f, 0.35f);
 
         currentNode = new GameObject("EscapeBoard_" + nodesCleared);
@@ -742,12 +755,20 @@ public class SmokeMazeController : MonoBehaviour
         if (pips != null && nodesCleared < pips.Length) pips[nodesCleared].color = Amber;
     }
 
+    void AimNode()
+    {
+        nodeDir = Quaternion.Euler(0f, nodeYaw, 0f) * BaseHeading();
+        nodeDir.y = 0f;
+        nodeDir.Normalize();
+    }
+
     // Keeps the active board on its world bearing, 3.0 - 4.5 m ahead of the trainee and inside
     // the tunnel. Walking towards it pushes it on; walking away pulls it along. It can never end
     // up behind the trainee, so a blind trainee can always recover it by turning.
     void UpdateNodeTether(bool snap)
     {
         if (currentNode == null || cam == null) return;
+        if (routeHeading != null) AimNode();    // the bearing turns with the tunnel
         float minD = Mathf.Max(0.5f, Mathf.Min(tetherMinDistance, tetherMaxDistance));
         float maxD = Mathf.Max(tetherMinDistance, tetherMaxDistance);
 
@@ -760,7 +781,8 @@ public class SmokeMazeController : MonoBehaviour
 
         Vector3 target = camPos + nodeDir * d;
         target.y = camPos.y + nodeHeight;
-        if (hasBounds)
+        if (routeLimit != null) target = routeLimit(target);
+        else if (hasBounds)
         {
             const float margin = 0.25f;
             Vector3 mn = tunnelBounds.min, mx = tunnelBounds.max;
