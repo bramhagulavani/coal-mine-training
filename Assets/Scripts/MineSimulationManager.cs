@@ -2221,7 +2221,7 @@ public partial class MineSimulationManager : MonoBehaviour
              new Color(0.08f, 0.28f, 0.62f), Color.white, "MANDATORY\nHELMET  CAP LAMP\nSELF-RESCUER\nGAS DETECTOR", 0.95f, false, Color.white);
         Sign("DGMSBoard", staticRoot, new Vector3(2.12f, 1.75f, -3f), Quaternion.Euler(0f, 90f, 0f), new Vector2(1.3f, 0.8f),
              new Color(0.92f, 0.9f, 0.84f), new Color(0.1f, 0.1f, 0.1f),
-             "<size=140%>SAFETY FIRST</size>\nTEST ROOF BEFORE YOU ADVANCE\nREPORT HOLLOW ROOF\nKNOW YOUR ESCAPE ROUTE", 0.9f, false, new Color(0.75f, 0.1f, 0.1f));
+             "<size=140%>SAFETY FIRST</size>\nTEST ROOF BEFORE YOU ADVANCE\nREPORT HOLLOW ROOF\nKNOW YOUR ESCAPE ROUTE", 0.9f, !path.IsStraight, new Color(0.75f, 0.1f, 0.1f));
     }
 
     Interactable RegisterInteractable(GameObject go, string label, string action, Material glowMat, Color glowColor, float range, System.Action onUse)
@@ -2380,7 +2380,7 @@ public partial class MineSimulationManager : MonoBehaviour
         brattice = Hardware("Brattice", root, new Vector3(-1.93f, 1.6f, BratticeZ),
             Lit(new Color(0.55f, 0.46f, 0.31f), null, 1f, 0.03f)).transform;
         Sign("BratticeTag", staticRoot, new Vector3(-1.83f, 2.4f, 19.5f), Quaternion.Euler(0f, -90f, 0f), new Vector2(0.8f, 0.3f),
-             new Color(0.95f, 0.85f, 0.1f), Color.black, "VENTILATION BRATTICE\nDO NOT DAMAGE", 0.6f);
+             new Color(0.95f, 0.85f, 0.1f), Color.black, "VENTILATION BRATTICE\nDO NOT DAMAGE", 0.6f, !path.IsStraight);
 
         // Gas haze filling the drift once the pocket ruptures.
         if (path.IsStraight) gasHazeSections.Add(GasHaze(root, 23.5f, 16f, 18f, 140));
@@ -2458,9 +2458,11 @@ public partial class MineSimulationManager : MonoBehaviour
         Box("LEDStripTop", root, p + new Vector3(-0.21f * wall, 0.6f, 0f), new Vector3(0.02f, 0.04f, 0.92f), led);
         Box("LEDStripBottom", root, p + new Vector3(-0.21f * wall, -0.6f, 0f), new Vector3(0.02f, 0.04f, 0.92f), led);
         Sign("SCSRSign", root, p + new Vector3(-0.22f * wall, 0.9f, 0f), Quaternion.Euler(0f, 90f * wall, 0f), new Vector2(0.95f, 0.38f),
-             new Color(0.02f, 0.55f, 0.25f), Color.white, "SELF-RESCUER\nSCSR  O2  CACHE", 0.85f, true, Color.white);
-        stationLight = PointLight("StationLight", root, p + new Vector3(-0.8f * wall, 0.8f, 0f), new Color(0.55f, 1f, 0.7f), 11f, 2.8f);
-        dresser.Halo(envRoot, p + new Vector3(-0.24f * wall, 0.9f, 0f), stationLight, new Color(0.35f, 1f, 0.6f), glows, 0.35f, 1.3f, false);
+             path.IsStraight ? new Color(0.02f, 0.55f, 0.25f) : new Color(0f, 0.45f, 0.2f), Color.white, "SELF-RESCUER\nSCSR  O2  CACHE", 0.85f, true, Color.white);
+        stationLight = PointLight("StationLight", root, p + new Vector3(-0.8f * wall, path.IsStraight ? 0.8f : 0.1f, 0f), new Color(0.55f, 1f, 0.7f), 11f, 2.8f);
+        // A glow in front of the sign washes its white text out. On the curved route it is at the lower light strip.
+        if (path.IsStraight) dresser.Halo(envRoot, p + new Vector3(-0.24f * wall, 0.9f, 0f), stationLight, new Color(0.35f, 1f, 0.6f), glows, 0.35f, 1.3f, false);
+        else dresser.Halo(envRoot, p + new Vector3(-0.24f * wall, -0.6f, 0f), stationLight, new Color(0.35f, 1f, 0.6f), glows, 0.35f, 1f, false);
 
         stationIt = RegisterInteractable(cabinet, "SELF-RESCUER CACHE", "DON RESPIRATOR", led, UIGreen, 4.2f, OnSelfRescuer);
     }
@@ -2490,10 +2492,12 @@ public partial class MineSimulationManager : MonoBehaviour
                 dresser.Rod("CoachBolt", joint + new Vector3(0.11f, offset, 0f), joint + new Vector3(0.14f, offset, 0f), 0.025f, lib.boltM);
         }
         Box("BarricadeFallen", staticRoot, new Vector3(bx + 0.6f, 0.12f, XcutZ + 0.4f), new Vector3(0.1f, 0.18f, 4f), mTimber, Quaternion.Euler(0f, 18f, 0f));
+        // The boards are reflective on the curved route, so the red is darker there to stand out from them.
+        Color danger = path.IsStraight ? new Color(0.75f, 0.05f, 0.05f) : new Color(0.55f, 0.02f, 0.02f);
         Sign("DangerBoard1", staticRoot, new Vector3(bx + 0.1f, 2.35f, XcutZ - 1.1f), Quaternion.Euler(0f, -90f, 0f), new Vector2(1.6f, 0.75f),
-             new Color(0.95f, 0.92f, 0.88f), new Color(0.75f, 0.05f, 0.05f), "DANGER\nABANDONED WORKINGS\nNO ENTRY", 1.25f, false, new Color(0.75f, 0.05f, 0.05f));
+             new Color(0.95f, 0.92f, 0.88f), danger, "DANGER\nABANDONED WORKINGS\nNO ENTRY", 1.25f, !path.IsStraight, danger);
         Sign("DangerBoard2", staticRoot, new Vector3(bx + 0.1f, 2.35f, XcutZ + 1.1f), Quaternion.Euler(0f, -90f, 0f), new Vector2(1.6f, 0.75f),
-             new Color(0.95f, 0.8f, 0.05f), Color.black, "UNVENTILATED DIP\nBLACKDAMP / CO\nFATAL ATMOSPHERE", 1.2f, false, Color.black);
+             new Color(0.95f, 0.8f, 0.05f), Color.black, "UNVENTILATED DIP\nBLACKDAMP / CO\nFATAL ATMOSPHERE", 1.2f, !path.IsStraight, Color.black);
         for (int i = 0; i < 10; i++)
         {
             float s = 0.4f + Hash(i, 1, 950) * 0.7f;
@@ -2560,7 +2564,9 @@ public partial class MineSimulationManager : MonoBehaviour
         Box("SignalBox", staticRoot, new Vector3(shaftL - 0.6f, 1.4f, zMax - 0.35f), new Vector3(0.4f, 0.5f, 0.2f), liftYellow);
         Box("SignalButton", staticRoot, new Vector3(shaftL - 0.6f, 1.45f, zMax - 0.46f), new Vector3(0.08f, 0.08f, 0.03f), LampGlass(Glow(new Color(0.9f, 0.1f, 0.1f))));
         Light sbLight = PointLight("ShaftBottomLight", envRoot, new Vector3(shaftL - 0.8f, 3.0f, XcutZ), new Color(0.75f, 1f, 0.8f), 8f, 1.6f);
-        dresser.Halo(envRoot, new Vector3(shaftL - 0.75f, 2.75f, XcutZ), sbLight, new Color(0.75f, 1f, 0.8f), glows, 0.3f, 1.1f, false);
+        // Beside the sign on the curved route, above the signal box, so that it does not wash the text out.
+        Vector3 sbGlow = path.IsStraight ? new Vector3(shaftL - 0.75f, 2.75f, XcutZ) : new Vector3(shaftL - 0.6f, 2.1f, zMax - 0.35f);
+        dresser.Halo(envRoot, sbGlow, sbLight, new Color(0.75f, 1f, 0.8f), glows, 0.3f, 1.1f, false);
 
         // The cage itself: deck, corner posts, lattice sides, roof, crosshead, drop gate, rope.
         cage = new GameObject("RescueCage").transform;

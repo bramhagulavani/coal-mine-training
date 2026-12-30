@@ -237,12 +237,13 @@ namespace CoalMineVR.MineSim
             {
                 // Mostly its own light, as before. A lamp close to the sign would bleach a bright paint.
                 point.Glow = point.Colour * Mathf.Lerp(0.15f, 0.9f, Mathf.Clamp01(point.Height / 0.0005f));
-                point.Colour *= 0.3f;
+                point.Colour *= 0.15f;
             }
             if (cell.Wear == SignWear)
             {
-                point.Smooth *= 0.6f;
-                point.Coat *= 0.4f;
+                // Reflective sheeting is matt. The highlight of a lamp in front of it would cover the text.
+                point.Smooth *= cell.Glow ? 0.2f : 0.6f;
+                point.Coat *= cell.Glow ? 0f : 0.4f;
                 point.Matt = 0.35f;
             }
             return point;
