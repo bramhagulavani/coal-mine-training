@@ -20,7 +20,7 @@ public partial class MineSimulationManager
     void StartFinish()
     {
         if (path.IsStraight) return;
-        finish = new MineFinish(lib, runtimeAssets, ScenarioQuality.IsLow);
+        finish = new MineFinish(lib, runtimeAssets, ScenarioQuality.IsLow, effects.clearCoat);
         finish.Paint(mYellow, mYellow.color, false, false, SheetWear);
     }
 
@@ -87,7 +87,13 @@ public partial class MineSimulationManager
         dirt.Apply(true, true);
         SurfaceTextures.Put(material, "_BaseMap", dirt, null);
 
-        // Transparent, but with full highlights, as the inspector of URP Lit sets it.
+        MakeTransparent(material);
+        return material;
+    }
+
+    // Transparent, but with full highlights, as the inspector of URP Lit sets it.
+    static void MakeTransparent(Material material)
+    {
         material.SetFloat("_Surface", 1f);
         material.SetFloat("_Blend", 0f);
         material.SetFloat("_SrcBlend", (float)BlendMode.One);
@@ -99,7 +105,6 @@ public partial class MineSimulationManager
         material.EnableKeyword("_ALPHAPREMULTIPLY_ON");
         material.SetOverrideTag("RenderType", "Transparent");
         material.renderQueue = (int)RenderQueue.Transparent;
-        return material;
     }
 
     // ---------------------------------------------------------------- Glass and chrome
@@ -256,8 +261,9 @@ public partial class MineSimulationManager
         finish.CreateTextures();
         WeatherShell(finish.ShellMaterials(lib.Shell()));
         Debug.Log("[MineSim] Mine surfaces made in " + clock.ElapsedMilliseconds + " ms (" + (ScenarioQuality.IsLow ? "low" : "high") + " quality, clear coat " +
-                  (finish.HasCoat ? "on" : ScenarioQuality.IsLow ? "off" : "off because Resources/" + MineFinish.CoatMaterial + " is missing") + ", " + finish.PaintedCells + " paints).");
-        if (!ScenarioQuality.IsLow) AddReflections();
+                  (finish.HasCoat ? "on" : ScenarioQuality.IsLow || !effects.clearCoat ? "off" : "off because Resources/" + MineFinish.CoatMaterial + " is missing") + ", " + finish.PaintedCells + " paints).");
+        if (water != null) finish.PutWaterOn(water.Material);
+        if (!ScenarioQuality.IsLow && effects.reflections) AddReflections();
     }
 
     void AddReflections()

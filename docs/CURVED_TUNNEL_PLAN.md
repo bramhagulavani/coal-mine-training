@@ -205,6 +205,16 @@ Result, estimated outside Unity for High and one eye, without particles and inte
 - Interface polish: apply the graphite, amber, green and red style of Scenarios 03 to 05 to the HUD, decision cards and debrief. Pair every color with a word or icon. Buttons at least 110 units high. Test the longest texts in portrait and landscape.
 - No fast flashing and no camera effect that can cause sickness.
 
+Result of T4:
+
+- Every effect has its own field under **Curved Tunnel Effects** on the `MineSimulationManager`. The straight route and AR marker mode use none of them.
+- Shadows need an asset and a quality level. Both are made by **CoalMineVR > VR > Create Mine Shadow Settings**. Without them the scenario runs without shadows.
+- Shadows add no draw call to the picture itself. They add a separate pass of 4 draws on average and 9 at most (10 with the emergency beam), with at most 74,000 triangles. The lamp is worn 12 cm above the eyes, so most of a shadow lies hidden behind its object. In rendered test views fewer than 0.4 % of the points changed visibly.
+- Depth of field starts behind the furthest text, warning or hazard in the picture, and not at all when that is further than 18 m away. It therefore stays off at the first question when the trainee looks straight along the drift, because the next route sign is about 26 m away.
+- Low keeps the T3 mine without contact patches, because Low had to look as it did after T3. The interface and the calmer lamps are the same in High and Low.
+- The answer buttons moved down by 36 units on the curved route. The first one used to cover the time bar.
+- The debrief blur can only appear after a successful evacuation.
+
 ### T5: performance and final check
 
 - Target on the S24 FE: 60 fps. Aim for about 150 draw calls and 300,000 triangles in view, or explain why Scenario 1 cannot reach it and what it reaches.

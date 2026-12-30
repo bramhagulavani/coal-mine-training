@@ -1118,6 +1118,7 @@ namespace CoalMineVR.Conveyor
         private ConveyorSpace space;
         private CmvrCaveKit.Library library;
         private MineFinish finish;                                      // shared textures of the curved mine, or null
+        private bool shadowed;                                          // also makes meshes that throw shadows
         private Material dustMaterial;
         private Transform listener;
 
@@ -1177,9 +1178,10 @@ namespace CoalMineVR.Conveyor
         /// <param name="settings">Read every frame, so changes in the Inspector take effect during Play.</param>
         /// <param name="listener">Camera. The sound comes from the part of the belt nearest to it.</param>
         /// <param name="path">The belt follows this path, and the space is measured along it. Null gives a straight belt.</param>
+        /// <param name="shadowed">Only together with finish: the belt and its frame throw the shadow of the cap lamp.</param>
         internal static CoalConveyor Create(Transform parent, ConveyorSpace space, Func<CoalConveyorSettings> settings,
                                             CmvrCaveKit.Library library, Material dustMaterial, Transform listener, MinePath path = null,
-                                            MineFinish finish = null)
+                                            MineFinish finish = null, bool shadowed = false)
         {
             GameObject go = new GameObject("CoalConveyor");
             go.transform.SetParent(parent, false);
@@ -1191,6 +1193,7 @@ namespace CoalMineVR.Conveyor
             conveyor.settings = settings;
             conveyor.library = library;
             conveyor.finish = finish;
+            conveyor.shadowed = shadowed;
             conveyor.dustMaterial = dustMaterial;
             conveyor.listener = listener;
             conveyor.amount = ScenarioQuality.Amount;
@@ -1443,7 +1446,7 @@ namespace CoalMineVR.Conveyor
         private void JoinPainted(List<Renderer> parts)
         {
             List<MeshRenderer> sources = parts.ConvertAll(part => (MeshRenderer)part);
-            SectionMerger merger = new SectionMerger(bodyAssets, finish);
+            SectionMerger merger = new SectionMerger(bodyAssets, finish, shadowed ? new ShadowMeshes(bodyAssets) : null);
             merger.Merge(bodyRoot, sources, _ => 0, false, (made, _) => parts.Add(made));
             parts.RemoveAll(merger.IsGone);
         }

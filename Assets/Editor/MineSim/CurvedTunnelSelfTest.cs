@@ -50,6 +50,7 @@ namespace CoalMineVR.MineSim.Editor
             yield return FloorCover(curved);
             foreach ((string, bool, string) result in Drawing(curved)) yield return result;
             foreach ((string, bool, string) result in Finish()) yield return result;
+            foreach ((string, bool, string) result in Effects()) yield return result;
             yield return StraightIsUnchanged(MinePath.Straight());
         }
 

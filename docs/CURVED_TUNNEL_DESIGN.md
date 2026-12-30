@@ -276,7 +276,7 @@ An uncompressed 1024 texture with mipmaps takes 5.3 MB, a 512 one 1.3 MB. Five s
 - To stay at 21 lights, switch lamps by distance along the path. Within 20 m of the trainee there are never more than 7 lamps, which equals today's count. Fade the intensity before disabling a lamp so that the halo does not pop.
 - There is no visible light through rock between bends. The nearest beacon is 14.0 m from another section and its range is 14 m; all other lights are further away than their range.
 - The directional light shines at a fixed world angle. On the curve it lights the left wall more on S2 (0.56) than today (0.32), and moves to the right wall when the tunnel heads back. In T4, if tunnel meshes start casting shadows for the cap lamp, they also block this light and the mine becomes darker at once.
-- A second URP asset that is only loaded from Resources would lose its shadow shader variants in the Android build. URP keeps variants for assets listed in the quality levels, in Graphics settings, or included by label or scene reference. T4 needs one of these, which is a project setting changed through an Editor menu.
+- A second URP asset that is only loaded from Resources would lose its shadow shader variants in the Android build. URP keeps variants for assets listed in the quality levels, in Graphics settings, or included by label or scene reference. T4 needs one of these, which is a project setting changed through an Editor menu. Correction from T4: a label or a scene reference is not enough. The keyword filter of Unity 6 only reads the assets of the quality levels and the default one, so the menu adds a quality level that uses the new asset. The game never selects that level.
 
 ### 5.6 Depth of field
 

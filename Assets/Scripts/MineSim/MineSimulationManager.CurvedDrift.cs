@@ -32,7 +32,7 @@ public partial class MineSimulationManager
 
         bender.AddLong(MineBender.SurfacePieceLength, "IntakeDriftShell", "Ballast");
         bender.AddLong(MineBender.PieceLength, "WestCoalSeam", "EastCoalFace", "ShedCoalPlates", "WeldMeshLagging", "RailL", "RailR",
-                       "ArmouredCable", "AirMain", "WaterMain", "AirMainRiser", "WaterMainRiser", "VentDuct", "DrainKerb");
+                       "ArmouredCable", "AirMain", "WaterMain", "AirMainRiser", "WaterMainRiser", "VentDuct", "DrainKerb", FlowingWater.ObjectName);
         bender.AddContainer(staticRoot);
         foreach (Transform child in envRoot)
             if (child.name == "StrataSoundingStation" || child.name == "CaveInZone" || child.name == "GasZone" ||
@@ -54,18 +54,18 @@ public partial class MineSimulationManager
     void BuildTunnelView()
     {
         tunnelView = new TunnelView(path);
-        SectionMerger merger = new SectionMerger(runtimeAssets, finish);
+        SectionMerger merger = new SectionMerger(runtimeAssets, finish, shadowMeshes);
         HashSet<Renderer> done = new HashSet<Renderer>();
 
         // The rock shell and the ballast already are one mesh per piece. Longer pieces would show edges in the lamp light.
         List<MeshRenderer> props = new List<MeshRenderer>();
         foreach (MeshRenderer mr in staticRoot.GetComponentsInChildren<MeshRenderer>())
             if (mr.name != "IntakeDriftShell" && mr.name != "CrossCutShell" && mr.name != "Ballast" && mr.GetComponent<TMP_Text>() == null) props.Add(mr);
-        merger.Merge(staticRoot, props, DrawSection, true, (made, corners) =>
+        merger.Merge(staticRoot, props, mr => DrawSection(mr, true), true, (made, corners) =>
         {
             tunnelView.Add(made, corners);
             done.Add(made);
-        });
+        }, mr => DrawSection(mr, false));
 
         // Units that move as a whole, and the two stations. Their materials can change during the drill, so equal ones stay separate.
         MergeUnit(merger, cage, cageGate);
@@ -86,7 +86,7 @@ public partial class MineSimulationManager
     // Sections are 6 m long with a roof lamp in the middle, like the long pieces of the mine. Near a lamp that is
     // not a roof lamp they are half as long, because URP lights an object with four lamps at most. The junction block
     // is divided across the drift, and the shaft by height, with a shaft lamp in the middle of each part.
-    int DrawSection(MeshRenderer mr)
+    int DrawSection(MeshRenderer mr, bool lit)
     {
         const int block = 100, shaft = 200;
         const float shaftLampSpacing = 9f, extraLampReach = 6f;
@@ -95,7 +95,7 @@ public partial class MineSimulationManager
         {
             int half = Mathf.FloorToInt((at.z - MinePath.StartZ) / MineBender.PieceLength * 2f);
             foreach (float lamp in new[] { RefugeZ, RouteMarkerZ })
-                if (Mathf.Abs(at.z - lamp) < extraLampReach) return half;
+                if (lit && Mathf.Abs(at.z - lamp) < extraLampReach) return half;
             return half & ~1;
         }
         if (at.y > RoofHeight) return shaft + Mathf.RoundToInt(at.y / shaftLampSpacing);
@@ -156,6 +156,7 @@ public partial class MineSimulationManager
     {
         BuildRefugeBay();
         BuildDrain();
+        BuildWater();
 
         // Old timber sets from before the steel arches. Their z keeps clear of bolts, brackets, lamps and arches.
         float[] sets = { 55.6f, 58.1f, 61.4f, 64.0f };

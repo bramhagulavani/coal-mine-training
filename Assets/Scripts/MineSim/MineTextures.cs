@@ -350,5 +350,18 @@ namespace CoalMineVR.MineSim
                 Smooth = Mathf.Lerp(Mathf.Lerp(0.14f, wet ? 0.5f : 0.38f, damp), 0.94f, pool)
             };
         }
+
+        /// <summary>Running water with long ripples along v and a little coal dust that floats on it.</summary>
+        public SurfacePoint Water(float u, float v)
+        {
+            float ripple = 0.6f * cloud.At(u * 5f + 0.25f * cloud.At(u * 2f, v * 2f), v * 2f) + 0.4f * cloud.At(u * 13f, v * 5f);
+            float dust = Ramp(0.66f, 0.82f, grain.At(u * 5f, v * 3f)) * Ramp(0.45f, 0.65f, cloud.At(u * 2f, v * 2f + 0.3f));
+            return new SurfacePoint
+            {
+                Colour = Color.Lerp(new Color(0.075f, 0.085f, 0.08f), new Color(0.24f, 0.22f, 0.19f), dust),
+                Height = ripple * 0.012f,
+                Smooth = Mathf.Lerp(0.95f, 0.5f, dust)
+            };
+        }
     }
 }

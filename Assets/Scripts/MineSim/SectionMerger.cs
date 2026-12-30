@@ -63,6 +63,7 @@ namespace CoalMineVR.MineSim
         private readonly List<Object> assets;
         private readonly MineFinish finish;
         private readonly FinishMapper mapper;
+        private readonly ShadowMeshes shadows;
         private readonly Dictionary<Material, Material> shared = new Dictionary<Material, Material>();
         private readonly HashSet<Renderer> gone = new HashSet<Renderer>();
 
@@ -74,8 +75,10 @@ namespace CoalMineVR.MineSim
 
         /// <param name="assets">Receives the new meshes. The owner destroys them.</param>
         /// <param name="finish">The shared textures, or null to keep every material as it is.</param>
-        public SectionMerger(List<Object> assets, MineFinish finish = null)
+        /// <param name="shadows">Also makes a mesh for each section that throws its shadow. Null for no shadows.</param>
+        public SectionMerger(List<Object> assets, MineFinish finish = null, ShadowMeshes shadows = null)
         {
+            this.shadows = shadows;
             this.assets = assets;
             this.finish = finish;
             mapper = new FinishMapper();
@@ -91,8 +94,11 @@ namespace CoalMineVR.MineSim
         /// <param name="cellOf">Section of a source. Only sources of the same section are joined.</param>
         /// <param name="shareEqual">Also join materials that are different objects with the same settings. Only for materials that never change.</param>
         /// <param name="made">Gets every new renderer with the corners of its mesh in the space of the parent.</param>
-        public void Merge(Transform parent, List<MeshRenderer> sources, Func<MeshRenderer, int> cellOf, bool shareEqual, Action<MeshRenderer, List<Vector3>> made = null)
+        /// <param name="shadowCellOf">Section of a source for its shadow, when it differs from cellOf.</param>
+        public void Merge(Transform parent, List<MeshRenderer> sources, Func<MeshRenderer, int> cellOf, bool shareEqual, Action<MeshRenderer, List<Vector3>> made = null,
+                          Func<MeshRenderer, int> shadowCellOf = null)
         {
+            if (shadows != null) shadows.Build(parent, sources, shadowCellOf ?? cellOf, made);
             Dictionary<Key, List<Part>> groups = new Dictionary<Key, List<Part>>();
             List<List<Part>> order = new List<List<Part>>();
             List<(MeshRenderer renderer, List<Part>[] groups)> found = new List<(MeshRenderer, List<Part>[])>();

@@ -115,6 +115,7 @@ using UnityEngine.XR.ARSubsystems;                    // XRReferenceImageLibrary
 using TMPro;
 using CoalMineVR.Conveyor;
 using CoalMineVR.MineSim;
+using CoalMineVR.Scenarios.UI;
 
 public partial class MineSimulationManager : MonoBehaviour
 {
@@ -353,15 +354,17 @@ public partial class MineSimulationManager : MonoBehaviour
 
     // ---------------------------------------------------------------- UI palette
     // Unified "Mine Dispatch & Underground Telemetry" palette (shared with MainMenu, SmokeMaze, Blasting).
-    private static readonly Color UIPanelBg = new Color(0.051f, 0.059f, 0.071f, 0.92f);    // #0D0F12 @ 92 %
-    private static readonly Color UIPanelSolid = new Color(0.051f, 0.059f, 0.071f, 0.96f); // #0D0F12 @ 96 %
-    private static readonly Color UILine = new Color(0.165f, 0.192f, 0.239f, 1f);          // #2A313D machined bevel
-    private static readonly Color UIAmber = new Color(0.988f, 0.780f, 0.129f);             // #FCC721 safety amber
-    private static readonly Color UIRed = new Color(0.922f, 0.302f, 0.294f);               // #EB4D4B hazard crimson
-    private static readonly Color UIGreen = new Color(0.180f, 0.835f, 0.451f);             // #2ED573 verified / escape
+    // The curved route uses the colours of Scenarios 3 to 5 instead, see StartInterface.
+    private static Color UIPanelBg { get { return styled ? new Color(0.043f, 0.067f, 0.102f, 0.92f) : new Color(0.051f, 0.059f, 0.071f, 0.92f); } }    // #0B111A or #0D0F12 @ 92 %
+    private static Color UIPanelSolid { get { return styled ? new Color(0.043f, 0.067f, 0.102f, 0.97f) : new Color(0.051f, 0.059f, 0.071f, 0.96f); } }
+    private static Color UILine { get { return styled ? new Color(0.180f, 0.235f, 0.310f, 1f) : new Color(0.165f, 0.192f, 0.239f, 1f); } }    // #2E3C4F or #2A313D machined bevel
+    private static Color UIOption { get { return styled ? ScenarioUiKit.Raised : new Color(0.13f, 0.15f, 0.18f, 1f); } }
+    private static Color UIAmber { get { return styled ? ScenarioUiKit.Amber : new Color(0.988f, 0.780f, 0.129f); } }     // #F59E0B or #FCC721 safety amber
+    private static Color UIRed { get { return styled ? ScenarioUiKit.Red : new Color(0.922f, 0.302f, 0.294f); } }         // #EF4444 or #EB4D4B hazard crimson
+    private static Color UIGreen { get { return styled ? ScenarioUiKit.Green : new Color(0.180f, 0.835f, 0.451f); } }     // #10B981 or #2ED573 verified / escape
     private static readonly Color UICyan = new Color(0.220f, 0.741f, 0.973f);              // #38BDF8 telemetry
-    private static readonly Color UITextCol = new Color(0.90f, 0.93f, 0.96f);
-    private static readonly Color UIMuted = new Color(0.58f, 0.63f, 0.70f);
+    private static Color UITextCol { get { return styled ? ScenarioUiKit.OffWhite : new Color(0.90f, 0.93f, 0.96f); } }
+    private static Color UIMuted { get { return styled ? ScenarioUiKit.Muted : new Color(0.58f, 0.63f, 0.70f); } }
 
     // PlayerPrefs keys shared with the Mine Dispatch Console / BackendSync.
     private const string TraineeIdPrefKey = "CMVR_TraineeId";
@@ -486,6 +489,7 @@ public partial class MineSimulationManager : MonoBehaviour
         // AR keeps the straight tunnel because the curved one needs about 14.5 x 12 m of real floor.
         // A later fallback to classic mode must not choose again: the mine is already built for this route.
         path = curvedTunnel && !arMarkerMode ? MinePath.Curved() : MinePath.Straight();
+        StartEffects();
 
         // Active Trainee ID from the Mine Dispatch Console (shared with Scenario 02 and BackendSync).
         string fallbackId = string.IsNullOrEmpty(traineeId) ? "EMP-1042" : traineeId;
@@ -514,9 +518,11 @@ public partial class MineSimulationManager : MonoBehaviour
         GenerateSprites();
         SetupAudio();
         BuildMine();
+        StartInterface();
         BuildHUD();
         BuildDecisionCard();
         BuildDebrief();
+        FitInterface();
 
         SetPhase(Phase.ShiftWalkIn);
         SetObjective("Walk the intake drift. Stop at the barrier tape and SOUND THE ROOF before advancing.");
@@ -632,7 +638,7 @@ public partial class MineSimulationManager : MonoBehaviour
         capLamp.innerSpotAngle = 22f;
         capLamp.intensity = 0.9f;
         capLamp.color = CapLampLed;   // 5500 K cool-white LED (bulkhead lamps are 2700 K tungsten)
-        capLamp.shadows = LightShadows.None;
+        capLamp.shadows = shadowMeshes != null ? LightShadows.Hard : LightShadows.None;
         capLampRot = cam.transform.rotation;
         capLampRotInit = true;
 
@@ -1932,13 +1938,14 @@ public partial class MineSimulationManager : MonoBehaviour
 
         // Under envRoot, not staticRoot: the belt moves, so it must stay out of the static batch.
         conveyor = CoalConveyor.Create(envRoot, new ConveyorSpace(ConveyorStartZ, ConveyorEndZ, ConveyorInnerX, ConveyorOuterX),
-                                       () => conveyorSettings, lib, GetParticleMaterial(), cam.transform, path.IsStraight ? null : path, finish);
+                                       () => conveyorSettings, lib, GetParticleMaterial(), cam.transform, path.IsStraight ? null : path, finish, shadowMeshes != null);
         conveyor.TraineeAt(basePos, tunnelView == null ? null : tunnelView.Sight);
         if (conveyorSettings.runAtStart) conveyor.StartAtFullSpeed();
 
         // Floating coal-dust motes hanging in the cap-lamp beam.
         Material moteMat = CmvrCaveKit.Additive(runtimeAssets, "CoalDustMote", lib.soft, new Color(1f, 0.9f, 0.74f, 0.5f));
         dustMotes = CmvrCaveKit.DustMotes(cam.transform, moteMat, 140);
+        FinishEffects();
     }
 
     // Collision-only box (no renderer): loose rocks land on it, the displaced shell is what you see.
@@ -2806,7 +2813,7 @@ public partial class MineSimulationManager : MonoBehaviour
 
         RectTransform line = UIRect("Border", rt, Vector2.zero, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero);
         Stretch(line);
-        UIImage(line, sprRoundLine, new Color(0.165f, 0.192f, 0.239f, 1f));   // #2A313D bevel
+        UIImage(line, sprRoundLine, UILine);
         AttachPressFx(b);
 
         labelText = UIText("Label", rt, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, size - new Vector2(36f, 12f),
@@ -2993,7 +3000,7 @@ public partial class MineSimulationManager : MonoBehaviour
                        gas, 26f, UIMuted, TextAlignmentOptions.Left, FontStyles.Bold);
         RectTransform sep = UIRect(gas + "Sep", det, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, y - 38f), new Vector2(262f, 2f));
         UIImage(sep, null, new Color(1f, 1f, 1f, 0.05f));
-        return UIText(gas + "Value", det, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, y), new Vector2(150f, 36f),
+        return UIText(gas + "Value", det, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-14f, y), new Vector2(styled ? 200f : 150f, 36f),
                       "--", 30f, UITextCol, TextAlignmentOptions.Right, FontStyles.Bold);
     }
 
@@ -3024,6 +3031,7 @@ public partial class MineSimulationManager : MonoBehaviour
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 1f;
         }
+        FitInterface();
     }
 
     void SetPhase(Phase p)
@@ -3091,7 +3099,7 @@ public partial class MineSimulationManager : MonoBehaviour
         {
             float k = 1f - t / seconds;
             // Sinusoidal shimmer on top of the decay: reads as an alarm strobe, not a camera flash.
-            float pulse = 0.75f + 0.25f * Mathf.Sin(t * 22f);
+            float pulse = CalmFlashes ? 1f : 0.75f + 0.25f * Mathf.Sin(t * 22f);
             feedbackFlash.color = new Color(c.r, c.g, c.b, alpha * k * k * pulse);
             yield return null;
         }
@@ -3167,7 +3175,7 @@ public partial class MineSimulationManager : MonoBehaviour
     Button OptionButton(string name, Transform parent, float y, string letter, out TextMeshProUGUI label)
     {
         Button b = UIButton(name, parent, new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(900f, 160f), "",
-                            new Color(0.13f, 0.15f, 0.18f, 1f), 30f, out label);
+                            UIOption, 30f, out label);
         RectTransform lrt = label.rectTransform;
         lrt.anchorMin = Vector2.zero;
         lrt.anchorMax = Vector2.one;
@@ -3202,6 +3210,12 @@ public partial class MineSimulationManager : MonoBehaviour
 
         cardStep = UIText("Step", panel, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, -26f), new Vector2(690f, 38f),
                           "", 25f, UIAmber, TextAlignmentOptions.Left, FontStyles.Bold);
+        if (styled)     // the longest heading would break into a second line
+        {
+            cardStep.enableAutoSizing = true;
+            cardStep.fontSizeMin = 20f;
+            cardStep.fontSizeMax = 25f;
+        }
         cardTimerText = UIText("TimerText", panel, new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(-40f, -20f), new Vector2(200f, 44f),
                                "", 32f, UITextCol, TextAlignmentOptions.Right, FontStyles.Bold);
         cardTitle = UIText("Title", panel, top, top, new Vector2(0f, -70f), new Vector2(900f, 80f), "", 44f, UITextCol, TextAlignmentOptions.Left, FontStyles.Bold);
@@ -3223,8 +3237,9 @@ public partial class MineSimulationManager : MonoBehaviour
         RectTransform tfill = UIRect("TimerFill", tf, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
         Stretch(tfill);
         cardTimerFill = UIImage(tfill, sprRound, UIAmber);
-        optA = OptionButton("OptionA", q, -480f, "A", out optAText);
-        optB = OptionButton("OptionB", q, -656f, "B", out optBText);
+        float down = styled ? 36f : 0f;     // otherwise the first answer covers the time bar
+        optA = OptionButton("OptionA", q, -480f - down, "A", out optAText);
+        optB = OptionButton("OptionB", q, -656f - down, "B", out optBText);
 
         // Feedback view
         cardFeedbackGroup = UIRect("FeedbackGroup", panel, mid, mid, Vector2.zero, Vector2.zero).gameObject;
@@ -3233,6 +3248,7 @@ public partial class MineSimulationManager : MonoBehaviour
         RectTransform banner = UIRect("ResultBanner", f, top, top, new Vector2(0f, -152f), new Vector2(900f, 84f));
         cardResultBanner = UIImage(banner, sprRound, UIGreen);
         cardResultText = UIText("ResultText", banner, mid, mid, Vector2.zero, new Vector2(860f, 76f), "", 32f, Color.white, TextAlignmentOptions.Center, FontStyles.Bold);
+        if (styled) cardResultIcon = Icon(banner, new Vector2(0f, 0.5f), new Vector2(50f, 0f), 52f, icoTick, Color.white);
         cardExplainText = UIText("Explain", f, top, top, new Vector2(0f, -258f), new Vector2(900f, 348f), "", 29f, new Color(0.88f, 0.9f, 0.93f), TextAlignmentOptions.TopLeft);
         cardExplainText.enableAutoSizing = true;
         cardExplainText.fontSizeMin = 25f;
@@ -3243,7 +3259,7 @@ public partial class MineSimulationManager : MonoBehaviour
         cardRefText.enableAutoSizing = true;
         cardRefText.fontSizeMin = 18f;
         cardRefText.fontSizeMax = 22f;
-        cardContinue = UIButton("Continue", f, top, new Vector2(0f, -780f), new Vector2(540f, 108f), "CONTINUE", new Color(0.12f, 0.45f, 0.28f, 1f), 30f, out _);
+        cardContinue = UIButton("Continue", f, top, new Vector2(0f, -780f), new Vector2(540f, styled ? 118f : 108f), "CONTINUE", new Color(0.12f, 0.45f, 0.28f, 1f), 30f, out _);
 
         cardRoot.SetActive(false);
     }
@@ -3256,8 +3272,14 @@ public partial class MineSimulationManager : MonoBehaviour
         Vector2 mid = new Vector2(0.5f, 0.5f), tl = new Vector2(0f, 1f);
         RectTransform backdrop = UIRect("DebriefCertificate", canvas.transform, mid, mid, Vector2.zero, Vector2.zero);
         Stretch(backdrop, -40f);
-        UIImage(backdrop, null, new Color(0.015f, 0.016f, 0.02f, 0.94f), true);
+        UIImage(backdrop, null, new Color(0.015f, 0.016f, 0.02f, styled ? 0.84f : 0.94f), true);
         debriefRoot = backdrop.gameObject;
+        if (!path.IsStraight && effects.scrollingDebrief)
+        {
+            BuildDebriefList(backdrop);
+            debriefRoot.SetActive(false);
+            return;
+        }
 
         RectTransform panel = UIPanel("CertPanel", backdrop, mid, mid, Vector2.zero, new Vector2(1000f, 1000f), UIPanelSolid, true);
         HazardStripe(panel, 18f);
@@ -3325,10 +3347,10 @@ public partial class MineSimulationManager : MonoBehaviour
         reportBtn.onClick.AddListener(OpenSessionReport);
 
         // Large, glove-friendly actions (>= 48 dp).
-        Button retry = UIButton("RetryBtn", panel, new Vector2(0.5f, 1f), new Vector2(-235f, -880f), new Vector2(440f, 112f), "RETRY DRILL",
+        Button retry = UIButton("RetryBtn", panel, new Vector2(0.5f, 1f), new Vector2(-235f, -880f), new Vector2(440f, styled ? 120f : 112f), "RETRY DRILL",
                                 new Color(0.075f, 0.36f, 0.52f, 1f), 28f, out _);
-        retry.onClick.AddListener(() => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex));
-        Button ret = UIButton("ReturnBtn", panel, new Vector2(0.5f, 1f), new Vector2(235f, -880f), new Vector2(440f, 112f), "RETURN TO DISPATCH",
+        retry.onClick.AddListener(RetryDrill);
+        Button ret = UIButton("ReturnBtn", panel, new Vector2(0.5f, 1f), new Vector2(235f, -880f), new Vector2(440f, styled ? 120f : 112f), "RETURN TO DISPATCH",
                               new Color(0.10f, 0.48f, 0.27f, 1f), 28f, out _);
         ret.onClick.AddListener(SaveAndReturn);
 
@@ -3758,20 +3780,20 @@ public partial class MineSimulationManager : MonoBehaviour
         Buzz(Haptic.Warning);   // double pulse: a scored decision is live
         if (decisionRoutine != null) StopCoroutine(decisionRoutine);
         decisionRoutine = StartCoroutine(DecisionTimer(seconds));
-        StartCoroutine(PopIn(cardRoot.transform.GetChild(0)));
+        StartCoroutine(PopIn(cardRoot.transform.GetChild(0), cardScale));
     }
 
-    IEnumerator PopIn(Transform t)
+    IEnumerator PopIn(Transform t, float full)
     {
         float a = 0f;
         while (a < 1f)
         {
             a += Time.deltaTime / 0.18f;
             float e = 1f - Mathf.Pow(1f - Mathf.Clamp01(a), 3f);
-            t.localScale = Vector3.one * Mathf.Lerp(0.92f, 1f, e);
+            t.localScale = Vector3.one * (Mathf.Lerp(0.92f, 1f, e) * full);
             yield return null;
         }
-        t.localScale = Vector3.one;
+        t.localScale = Vector3.one * full;
     }
 
     IEnumerator DecisionTimer(float seconds)
@@ -3785,7 +3807,7 @@ public partial class MineSimulationManager : MonoBehaviour
             float frac = Mathf.Clamp01(t / seconds);
             fill.anchorMax = new Vector2(Mathf.Max(0.002f, frac), 1f);
             cardTimerFill.color = frac < 0.3f ? Color.Lerp(UIRed, Color.white, Mathf.PingPong(Time.time * 4f, 0.3f)) : UIAmber;
-            cardTimerText.text = Mathf.Max(0f, t).ToString("0.0") + " s";
+            cardTimerText.text = Word(frac < 0.3f, "HURRY") + Mathf.Max(0f, t).ToString("0.0") + " s";
             cardTimerText.color = frac < 0.3f ? UIRed : UITextCol;
             int whole = Mathf.CeilToInt(t);
             if (whole != lastWhole && whole <= 5) Play(clipTick, 1f);
@@ -3806,8 +3828,9 @@ public partial class MineSimulationManager : MonoBehaviour
         cardTimerText.text = "";
         cardResultBanner.color = correct ? new Color(0.12f, 0.55f, 0.32f) : new Color(0.62f, 0.14f, 0.13f);
         cardResultText.text = correct ? "SAFE DECISION" : (timedOut ? "NO ACTION TAKEN  -  TIME EXPIRED" : "UNSAFE DECISION");
+        if (cardResultIcon != null) cardResultIcon.sprite = correct ? icoTick : timedOut ? icoWarning : icoCross;
         cardExplainText.text = correct ? pendingExplainOk
-            : pendingExplainBad + "\n\n<color=#FCC721><b>Correct action:</b></color> " + pendingCorrectText;
+            : pendingExplainBad + "\n\n<color=" + Hex(UIAmber) + "><b>Correct action:</b></color> " + pendingCorrectText;
         cardRefText.text = pendingRef;
 
         if (BackendSync.Instance != null)
@@ -4159,8 +4182,10 @@ public partial class MineSimulationManager : MonoBehaviour
         while (t < 0.9f)
         {
             t += Time.deltaTime;
-            capLamp.intensity = Random.value > 0.5f ? 0.9f : 0.15f;
-            yield return new WaitForSeconds(0.05f);
+            // Calm: the lamp sinks and comes back once.
+            if (CalmFlashes) capLamp.intensity = 0.525f + 0.375f * Mathf.Cos(Mathf.Min(t / 0.9f, 1f) * Mathf.PI * 2f);
+            else capLamp.intensity = Random.value > 0.5f ? 0.9f : 0.15f;
+            yield return CalmFlashes ? null : new WaitForSeconds(0.05f);
         }
         capLamp.intensity = 0.45f;
         capLamp.range = 6.5f;
@@ -4287,7 +4312,7 @@ public partial class MineSimulationManager : MonoBehaviour
         capLamp.innerSpotAngle = 16f;
         for (int i = 0; i < 6; i++)
         {
-            capLamp.intensity = (i & 1) == 0 ? 2.8f : 0.4f;
+            capLamp.intensity = CalmFlashes ? Mathf.Lerp(0.4f, 2.8f, (i + 1) / 6f) : (i & 1) == 0 ? 2.8f : 0.4f;
             yield return new WaitForSeconds(0.06f);
         }
         capLamp.intensity = 2.8f;
@@ -4562,13 +4587,14 @@ public partial class MineSimulationManager : MonoBehaviour
     {
         Dictionary<Light, float> baseI = new Dictionary<Light, float>();
         foreach (Light l in lights) if (l != null) baseI[l] = Mathf.Max(l.intensity, 1.7f);
-        float t = 0f;
-        while (t < seconds)
+        // Three changes per second at most on the curved route. The whole flicker takes as long as before.
+        float t = 0f, step = CalmFlashes ? seconds / Mathf.Max(1, Mathf.FloorToInt(seconds / 0.3f)) - 0.001f : 0.06f;
+        while (t < seconds - (CalmFlashes ? 0.01f : 0f))
         {
-            t += 0.06f;
+            t += step;
             foreach (KeyValuePair<Light, float> kv in baseI)
                 kv.Key.intensity = Random.value > 0.45f ? kv.Value * Random.Range(0.3f, 1.1f) : 0f;
-            yield return new WaitForSeconds(0.06f);
+            yield return new WaitForSeconds(step);
         }
         foreach (KeyValuePair<Light, float> kv in baseI) kv.Key.intensity = endOn ? kv.Value : 0f;
     }
@@ -4640,7 +4666,9 @@ public partial class MineSimulationManager : MonoBehaviour
             toastTimer -= dt;
             float a = Mathf.Clamp01(toastTimer * 2.5f);
             toastText.alpha = a;
-            toastBg.color = new Color(0.051f, 0.059f, 0.071f, 0.94f * a);
+            Color plate = UIPanelBg;
+            plate.a = 0.94f * a;
+            toastBg.color = plate;
             if (toastTimer <= 0f)
             {
                 toastRT.gameObject.SetActive(false);
@@ -4662,6 +4690,7 @@ public partial class MineSimulationManager : MonoBehaviour
         UpdateDetector(dt);
         UpdatePressFx(Time.unscaledDeltaTime);
         UpdateCriticalPulse();
+        UpdateDebriefList(Time.unscaledDeltaTime);
     }
 
     // =====================================================================================
@@ -4769,7 +4798,7 @@ public partial class MineSimulationManager : MonoBehaviour
         bool low = frac < 0.35f;
         float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * (low ? 14f : 6f));
         o2Fill.color = Color.Lerp(new Color(0.75f, 0.12f, 0.1f), new Color(1f, 0.4f, 0.32f), pulse);
-        o2Text.text = Mathf.Max(0f, gasTimer).ToString("0.0") + " s";
+        o2Text.text = Word(low, "LOW") + Mathf.Max(0f, gasTimer).ToString("0.0") + " s";
         o2Text.color = low ? Color.Lerp(UIRed, Color.white, pulse) : UITextCol;
         o2Group.localScale = Vector3.one * (low ? 1f + 0.025f * pulse : 1f);
     }
@@ -4796,9 +4825,9 @@ public partial class MineSimulationManager : MonoBehaviour
         o2 = Mathf.Lerp(o2, tO2, rate);
 
         float n = Mathf.PerlinNoise(Time.time * 0.7f, 0.3f) - 0.5f;
-        ch4Text.text = (ch4 + n * 0.02f).ToString("0.00") + "<size=60%> %</size>";
-        coText.text = Mathf.RoundToInt(Mathf.Max(0f, co + n * 2f)) + "<size=60%> ppm</size>";
-        o2DetText.text = (o2 + n * 0.05f).ToString("0.0") + "<size=60%> %</size>";
+        ch4Text.text = Word(ch4 >= 0.75f, "HIGH") + (ch4 + n * 0.02f).ToString("0.00") + "<size=60%> %</size>";
+        coText.text = Word(co >= 25f, "HIGH") + Mathf.RoundToInt(Mathf.Max(0f, co + n * 2f)) + "<size=60%> ppm</size>";
+        o2DetText.text = Word(o2 < 19.5f, "LOW") + (o2 + n * 0.05f).ToString("0.0") + "<size=60%> %</size>";
         ch4Text.color = ch4 >= 1.25f ? UIRed : ch4 >= 0.75f ? UIAmber : UITextCol;
         coText.color = co >= 50f ? UIRed : co >= 25f ? UIAmber : UITextCol;
         o2DetText.color = o2 < 19f ? UIRed : o2 < 19.5f ? UIAmber : UITextCol;
@@ -4837,6 +4866,7 @@ public partial class MineSimulationManager : MonoBehaviour
         cinematicLock = true;
         ReleaseInput();
 
+        StopEffects();
         if (alarmSrc != null) alarmSrc.Stop();
         if (winchSrc != null) winchSrc.Stop();
         if (breathSrc != null) breathSrc.Stop();
@@ -4861,6 +4891,7 @@ public partial class MineSimulationManager : MonoBehaviour
         dbTime.text = FormatTime(elapsed);
         dbDecisions.text = correct + "<size=55%><color=#9FB0C4> / " + TotalDecisions + "</color></size>";
         dbScore.text = Mathf.RoundToInt(pct * 100f) + "<size=55%>%</size>";
+        if (debriefList != null) dbScore.text += pct >= passPercent ? "\n<size=36%>PASS LEVEL</size>" : "\n<size=36%>BELOW PASS</size>";
         dbScore.color = pct >= passPercent ? UIGreen : pct >= 0.5f ? UIAmber : UIRed;
         dbO2.text = maskOn ? Mathf.RoundToInt(maskDonFraction * 100f) + "<size=55%>%</size>" : "--";
 
@@ -4877,12 +4908,17 @@ public partial class MineSimulationManager : MonoBehaviour
             dbRowStatus[i].text = status;
             dbRowStatus[i].color = col;
             dbRowChip[i].color = col;
+            if (dbRowIcon[i] != null)
+            {
+                dbRowIcon[i].sprite = !c.done ? icoWarning : c.correct ? icoTick : icoCross;
+                dbRowIcon[i].color = col;
+            }
             dbRowNote[i].text = c.note;
         }
 
-        string verdict = passed ? "<color=#2ED573><b>CERTIFIED SAFE.</b></color> "
-                       : survived ? "<color=#FCC721><b>RETAKE MANDATORY.</b></color> "
-                       : "<color=#EB4D4B><b>CRITICAL FAILURE.</b></color> ";
+        string verdict = passed ? "<color=" + Hex(UIGreen) + "><b>CERTIFIED SAFE.</b></color> "
+                       : survived ? "<color=" + Hex(UIAmber) + "><b>RETAKE MANDATORY.</b></color> "
+                       : "<color=" + Hex(UIRed) + "><b>CRITICAL FAILURE.</b></color> ";
         dbOutcome.text = verdict + outcomeReason + "  Pass mark: " + Mathf.RoundToInt(passPercent * 100f) + "% safety score and a successful evacuation.";
 
         SyncResults();
@@ -4898,7 +4934,8 @@ public partial class MineSimulationManager : MonoBehaviour
 
         debriefRoot.SetActive(true);
         debriefRoot.transform.SetAsLastSibling();
-        StartCoroutine(PopIn(debriefRoot.transform.GetChild(0)));
+        if (debriefList != null) OpenDebriefList();
+        StartCoroutine(PopIn(debriefRoot.transform.GetChild(0), debriefScale));
     }
 
     void SyncResults()
@@ -4974,6 +5011,7 @@ public partial class MineSimulationManager : MonoBehaviour
 
     void ReturnToMenu()
     {
+        StopEffects();
         if (!string.IsNullOrEmpty(mainMenuSceneName) && Application.CanStreamedLevelBeLoaded(mainMenuSceneName))
             SceneManager.LoadScene(mainMenuSceneName);
         else
@@ -5003,6 +5041,7 @@ public partial class MineSimulationManager : MonoBehaviour
         glows.Update(cam, 1f);
         if (dustMotes != null && dustMotes.transform.parent != cam.transform)
             dustMotes.transform.SetParent(cam.transform, false);
+        UpdateEffectsLate(dt);
     }
 
     // =====================================================================================

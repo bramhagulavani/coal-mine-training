@@ -75,14 +75,15 @@ namespace CoalMineVR.MineSim
         // ------------------------------------------------------------------
         /// <param name="library">Its materials get their places here. The materials themselves are not changed.</param>
         /// <param name="low">Half the texture size and no clear coat.</param>
-        public MineFinish(CmvrCaveKit.Library library, List<Object> assets, bool low)
+        /// <param name="coat">False leaves the clear coat out at high quality too.</param>
+        public MineFinish(CmvrCaveKit.Library library, List<Object> assets, bool low, bool coat = true)
         {
             this.assets = assets;
             this.low = low;
 
             // Particles/Lit is the lit shader of URP that uses the colours of the corners. The rock shell already uses it.
             Worn = CmvrCaveKit.Pbr(assets, "MineWorn", null, Color.white, 1f, 1f, 0f, true);
-            Material reference = low ? null : Resources.Load<Material>(CoatMaterial);
+            Material reference = low || !coat ? null : Resources.Load<Material>(CoatMaterial);
             HasCoat = reference != null && reference.shader != null && reference.shader.isSupported && reference.HasProperty("_ClearCoatMap");
             if (HasCoat)
             {
@@ -193,6 +194,12 @@ namespace CoalMineVR.MineSim
             SurfaceTextures strata = SurfaceTextures.Make("MineStrata", size, Vector2.one * 2.2f, true, false, false, surfaces.Strata, assets);
             return new[] { Shell(shell[CmvrCaveKit.Tunnel.SubFloor], floor, 1.6f), Shell(shell[CmvrCaveKit.Tunnel.SubWet], wet, 1.6f),
                            Shell(shell[CmvrCaveKit.Tunnel.SubRib], strata, 2.2f), shell[CmvrCaveKit.Tunnel.SubRoof] };
+        }
+
+        /// <summary>Textures for water that runs along v.</summary>
+        public void PutWaterOn(Material material)
+        {
+            SurfaceTextures.Make("MineWater", 256, Vector2.one * 1.5f, true, false, false, surfaces.Water, assets).PutOn(material);
         }
 
         private Material Shell(Material source, SurfaceTextures textures, float metres)
