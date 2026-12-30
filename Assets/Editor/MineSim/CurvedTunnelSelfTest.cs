@@ -6,7 +6,8 @@ namespace CoalMineVR.MineSim.Editor
 {
     /// <summary>
     /// Checks the route of the Scenario 1 tunnel without a scene: positions, joins, conversions, walking and the
-    /// bend pass, which gets a plain test tube instead of the mine. TunnelViewSelfTest.cs adds what is drawn.
+    /// bend pass, which gets a plain test tube instead of the mine. TunnelViewSelfTest.cs adds what is
+    /// drawn, and MineFinishSelfTest.cs the shared textures.
     /// It cannot judge how the walk feels or looks.
     /// </summary>
     public static partial class CurvedTunnelSelfTest
@@ -48,6 +49,7 @@ namespace CoalMineVR.MineSim.Editor
             foreach ((string, bool, string) result in BendPass(curved)) yield return result;
             yield return FloorCover(curved);
             foreach ((string, bool, string) result in Drawing(curved)) yield return result;
+            foreach ((string, bool, string) result in Finish()) yield return result;
             yield return StraightIsUnchanged(MinePath.Straight());
         }
 

@@ -177,6 +177,26 @@ About 150 is reached in most views, but not on the long straight and across the 
 - Reflections: chrome and glass need something to reflect. Use the existing generated reflection setup, plus one or two small reflection probes rendered once. No real-time probes.
 - GPU instancing: use it for repeated small objects such as bolts, sleepers, clamps, and rib stones, through `Graphics.RenderMeshInstanced`. With the SRP Batcher on, `enableInstancing` on a material does nothing by itself. Compare with static batching and keep the faster choice for each group. Give the draw call estimate before and after. Split batches by tunnel section so that hidden bends are not drawn.
 
+Result, estimated outside Unity for High and one eye, without particles and interface. The same views as in T2C:
+
+| View | Draw calls after T2C | After T3 |
+|---|---|---|
+| Phone upright (0.46), worst view | 281 | 166 |
+| All upright shapes up to nearly square (1.1), worst view | 288 | 172 |
+| Phone on its side (2.17), worst view, z 34 looking sideways | 364 | 221 |
+| Phone on its side, start z -8 | 111 | 62 |
+| Phone on its side, bend z 36 | 228 | 136 |
+| Phone on its side, refuge bay z 60 | 139 | 78 |
+| Phone on its side, junction z 84 | 44 | 30 |
+
+- Steel, bolts, timber, sleepers, rails, pipes, cable and small stones share one texture and one material. Painted parts share a second one, which has the clear coat. `MineFinish` holds the list, `FinishMapper` lays the parts on the texture and `SectionMerger` joins them.
+- Merging needs one draw call per section for all these parts. GPU instancing would need one for each kind of part in each section, so it stays only on the moving coal of the conveyor.
+- The price is more triangles: 234,000 instead of 216,000 in the worst view, because a joined section is drawn as a whole.
+- The clear coat needs `Assets/Resources/MineSim/ClearCoatPaint.mat`, made by **CoalMineVR > VR > Create Mine Finish Materials**. Without it the paint uses URP Lit.
+- Two reflection probes of 64 px, at the start and at the lift, take one picture each. High only.
+- The textures need about 49 MB on High and 12 MB on Low. The Console shows the time to make them: `[MineSim] Mine surfaces made in ... ms`.
+- Only the curved route has the new surfaces. The straight route and AR marker mode keep the old ones. Five signs had text larger than their board and got smaller letters on both routes.
+
 ### T4: shadows, depth of field, scroll animation and interface
 
 - Shadow mapping: only the cap lamp casts shadows, and only in High. This needs additional light shadows in the mobile URP asset, which all scenes share. Create a separate URP asset for Scenario 1 High through an Editor menu, and switch to it on entry and back on exit, including when the app returns to the menu early. Shadow distance about 12 m, one shadow light, a 1024 or smaller map. Low uses soft dark contact patches under objects.

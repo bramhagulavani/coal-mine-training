@@ -54,7 +54,7 @@ public partial class MineSimulationManager
     void BuildTunnelView()
     {
         tunnelView = new TunnelView(path);
-        SectionMerger merger = new SectionMerger(runtimeAssets);
+        SectionMerger merger = new SectionMerger(runtimeAssets, finish);
         HashSet<Renderer> done = new HashSet<Renderer>();
 
         // The rock shell and the ballast already are one mesh per piece. Longer pieces would show edges in the lamp light.
@@ -67,11 +67,13 @@ public partial class MineSimulationManager
             done.Add(made);
         });
 
-        // Units that move as a whole. Their materials can change during the drill, so equal ones stay separate.
+        // Units that move as a whole, and the two stations. Their materials can change during the drill, so equal ones stay separate.
         MergeUnit(merger, cage, cageGate);
         MergeUnit(merger, cageGate);
         MergeUnit(merger, soundingTape.transform);
         MergeUnit(merger, strataSlab);
+        MergeUnit(merger, envRoot.Find("SelfRescuerStation"));
+        MergeUnit(merger, envRoot.Find("StrataSoundingStation"), soundingTape.transform, strataSlab);
 
         foreach (Transform rock in rubble) AddTraveller(rock, done);
         foreach (Rigidbody rock in looseRocks) AddTraveller(rock.transform, done);
@@ -100,11 +102,11 @@ public partial class MineSimulationManager
         return block + Mathf.RoundToInt(at.x / MineBender.PieceLength);
     }
 
-    void MergeUnit(SectionMerger merger, Transform unit, Transform except = null)
+    void MergeUnit(SectionMerger merger, Transform unit, params Transform[] except)
     {
         List<MeshRenderer> parts = new List<MeshRenderer>();
         foreach (MeshRenderer mr in unit.GetComponentsInChildren<MeshRenderer>())
-            if ((except == null || !mr.transform.IsChildOf(except)) && mr.name != "HoistRope" && mr.GetComponent<TMP_Text>() == null) parts.Add(mr);
+            if (!System.Array.Exists(except, mr.transform.IsChildOf) && mr.name != "HoistRope" && mr.GetComponent<TMP_Text>() == null) parts.Add(mr);
         merger.Merge(unit, parts, _ => 0, false);
     }
 
@@ -199,7 +201,7 @@ public partial class MineSimulationManager
         using (bender.Rigid(p.z, staticRoot, envRoot))
         {
             Box("RouteLampBase", staticRoot, p + Vector3.up * 0.09f, new Vector3(0.18f, 0.06f, 0.18f), mDarkMetal);
-            Prim(PrimitiveType.Sphere, "RouteLampLens", staticRoot, p, new Vector3(0.14f, 0.12f, 0.14f), Glow(green));
+            Prim(PrimitiveType.Sphere, "RouteLampLens", staticRoot, p, new Vector3(0.14f, 0.12f, 0.14f), LampGlass(Glow(green)));
             Light l = PointLight("RouteLamp", envRoot, p + Vector3.down * 0.15f, green, range, intensity);
             dresser.Halo(envRoot, p, l, green, glows, 0.3f, 0.8f, false);
         }
@@ -278,8 +280,8 @@ public partial class MineSimulationManager
         const float half = 1.3f, front = RefugeFront, frameBack = 3.04f, back = 4.4f, height = 2.05f;
         // Distances from the centre line, on the left side.
         Vector3 At(float outward, float y, float z) { return new Vector3(-outward, y, RefugeZ + z); }
-        Material amber = Glow(new Color(0.85f, 0.65f, 0.05f)), canvas = Lit(new Color(0.62f, 0.36f, 0.12f), null, 1f, 0.1f);
-        Material water = Lit(new Color(0.12f, 0.3f, 0.55f), null, 1f, 0.45f);
+        Material amber = Reflective(Glow(new Color(0.85f, 0.65f, 0.05f))), canvas = Lit(new Color(0.62f, 0.36f, 0.12f), null, 1f, 0.1f);
+        Material water = Worn(Lit(new Color(0.12f, 0.3f, 0.55f), null, 1f, 0.45f), MineFinish.Strip.Smooth);
         Color light = new Color(0.7f, 1f, 0.8f);
 
         using (bender.Rigid(RefugeZ, staticRoot, envRoot))
@@ -310,7 +312,7 @@ public partial class MineSimulationManager
 
             Vector3 lens = At(3.5f, height - 0.05f, 0f);
             Box("RefugeLampHousing", staticRoot, lens + Vector3.up * 0.03f, new Vector3(0.2f, 0.05f, 0.5f), mDarkMetal);
-            Box("RefugeLampLens", staticRoot, lens, new Vector3(0.14f, 0.03f, 0.4f), Glow(light));
+            Box("RefugeLampLens", staticRoot, lens, new Vector3(0.14f, 0.03f, 0.4f), LampGlass(Glow(light)));
             Light l = PointLight("RefugeLamp", envRoot, lens + Vector3.down * 0.25f, light, 7f, 1.3f);
             dresser.Halo(envRoot, lens + Vector3.down * 0.04f, l, light, glows, 0.25f, 0.8f, false);
         }

@@ -541,6 +541,7 @@ public partial class MineSimulationManager : MonoBehaviour
     {
         if (smokeMaze != null) smokeMaze.StopSmokeEvacuation();
         smokeMazeActive = false;
+        if (reflections != null) reflections.Stop();
         if (gyro != null && gyro.added && gyro.enabled) InputSystem.DisableDevice(gyro);
         UnsubscribeAR();
 
@@ -1471,6 +1472,12 @@ public partial class MineSimulationManager : MonoBehaviour
     static void SetMatColor(Material m, Color c)
     {
         if (m == null) return;
+        // Lamp glass gives light itself. Little light is reflected by it, or the lamp behind it would bleach it.
+        if (m.IsKeywordEnabled("_EMISSION"))
+        {
+            m.SetColor("_EmissionColor", c);
+            c = new Color(c.r * 0.35f, c.g * 0.35f, c.b * 0.35f, c.a);
+        }
         m.color = c;
         if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c);
     }
@@ -1526,11 +1533,11 @@ public partial class MineSimulationManager : MonoBehaviour
         root.transform.SetParent(parent, false);
         root.transform.SetPositionAndRotation(pos, rot);
 
-        Material boardMat = glow ? Glow(board) : Lit(board, null, 1f, 0.35f);
+        Material boardMat = glow ? Reflective(Glow(board), true) : Painted(Lit(board, null, 1f, 0.35f), true, SignWear);
         GameObject b = Box(name + "_Board", root.transform, pos, new Vector3(size.x, size.y, 0.03f), boardMat, rot);
         if (border.HasValue)
         {
-            Material bm = Glow(border.Value);
+            Material bm = Reflective(Glow(border.Value), true);
             float t = 0.035f;
             Vector3 f = rot * Vector3.back * 0.018f;
             Box("Edge_T", root.transform, pos + rot * new Vector3(0f, size.y * 0.5f - t * 0.5f, 0f) + f, new Vector3(size.x, t, 0.005f), bm, rot);
@@ -1879,6 +1886,7 @@ public partial class MineSimulationManager : MonoBehaviour
         mConcrete = lib.concreteM;
         mYellow = Lit(new Color(0.92f, 0.72f, 0.08f), null, 1f, 0.35f);
         mDarkMetal = lib.darkM;
+        StartFinish();
 
         dresser = new CmvrCaveKit.Dresser(runtimeAssets, lib, staticRoot);
         bender = new MineBender(path, runtimeAssets);
@@ -1902,6 +1910,7 @@ public partial class MineSimulationManager : MonoBehaviour
         if (!path.IsStraight)
         {
             BuildEscapeDrift();
+            DressGlass();
             BendMine();
         }
 
@@ -1915,11 +1924,15 @@ public partial class MineSimulationManager : MonoBehaviour
                 if (mr.GetComponent<TMP_Text>() == null) batch.Add(mr.gameObject);
             StaticBatchingUtility.Combine(batch.ToArray(), staticRoot.gameObject);
         }
-        else BuildTunnelView();
+        else
+        {
+            BuildTunnelView();
+            FinishSurfaces();
+        }
 
         // Under envRoot, not staticRoot: the belt moves, so it must stay out of the static batch.
         conveyor = CoalConveyor.Create(envRoot, new ConveyorSpace(ConveyorStartZ, ConveyorEndZ, ConveyorInnerX, ConveyorOuterX),
-                                       () => conveyorSettings, lib, GetParticleMaterial(), cam.transform, path.IsStraight ? null : path);
+                                       () => conveyorSettings, lib, GetParticleMaterial(), cam.transform, path.IsStraight ? null : path, finish);
         conveyor.TraineeAt(basePos, tunnelView == null ? null : tunnelView.Sight);
         if (conveyorSettings.runAtStart) conveyor.StartAtFullSpeed();
 
@@ -2027,6 +2040,7 @@ public partial class MineSimulationManager : MonoBehaviour
     void DressRibToes(CmvrCaveKit.Tunnel tunnel)
     {
         // Small fans of split shale accumulate against the ribs, outside the walking route.
+        Material coalChip = Chip(mCoal, MineFinish.Strip.Coal), rockChip = Chip(mRoof, MineFinish.Strip.Rock);
         for (int pocket = 0; pocket * 3.7f + 3f < tunnel.length; pocket++)
         {
             float along = 2f + pocket * 3.7f + Hash(pocket, 0, tunnel.seed);
@@ -2040,7 +2054,7 @@ public partial class MineSimulationManager : MonoBehaviour
                 float width = Mathf.Lerp(0.33f, 0.10f, spread);
                 Vector3 ground = tunnel.FloorPoint(along + Hash(key, 3, tunnel.seed) - 0.5f, lateral);
                 RockObj("RibSpall", staticRoot, ground + Vector3.up * (width * 0.09f),
-                    new Vector3(width, width * 0.38f, width * 1.4f), chip == 0 ? mCoal : mRoof,
+                    new Vector3(width, width * 0.38f, width * 1.4f), chip == 0 ? coalChip : rockChip,
                     Quaternion.Euler(6f, Hash(key, 4, tunnel.seed) * 180f, side * 9f), key);
             }
         }
@@ -2048,7 +2062,7 @@ public partial class MineSimulationManager : MonoBehaviour
 
     void BuildRoofLamp(Vector3 pos)
     {
-        Material lens = Glow(new Color(1f, 0.86f, 0.6f));
+        Material lens = LiveGlass(new Color(1f, 0.86f, 0.6f));
         lampLensMats.Add(lens);
         Light l = PointLight("RoofLight", envRoot, pos + Vector3.down * 0.2f, TungstenWarm, 9.5f, 1.8f);
         roofLights.Add(l);
@@ -2161,9 +2175,9 @@ public partial class MineSimulationManager : MonoBehaviour
         // Man-riding tub / mine car on the rails.
         Transform tub = new GameObject("MineCar").transform;
         tub.SetParent(staticRoot, false);
-        Material tubMat = Lit(new Color(0.3f, 0.32f, 0.34f), texRust, 1f, 0.3f, 0.5f);
+        Material tubMat = Painted(Lit(new Color(0.3f, 0.32f, 0.34f), texRust, 1f, 0.3f, 0.5f), true);
         Vector3 centre = new Vector3(0f, 0f, -4.6f);
-        Material wornSteel = Lit(new Color(0.43f, 0.43f, 0.41f), null, 1f, 0.62f, 0.68f);
+        Material wornSteel = Worn(Lit(new Color(0.43f, 0.43f, 0.41f), null, 1f, 0.62f, 0.68f), MineFinish.Strip.Polish);
         Mesh eye = CmvrCaveKit.ResourceMesh("MineHardware/DrawbarEye");
         Box("TubChassis", tub, centre + Vector3.up * 0.36f, new Vector3(0.86f, 0.18f, 2.12f), mDarkMetal);
         foreach (float side in new[] { -1f, 1f })
@@ -2204,10 +2218,10 @@ public partial class MineSimulationManager : MonoBehaviour
         Sign("EntrySign", staticRoot, new Vector3(-0.6f, 2.55f, -9.6f), Quaternion.Euler(0f, 180f, 0f), new Vector2(2.4f, 0.5f),
              new Color(0.05f, 0.25f, 0.12f), Color.white, "INTAKE DRIFT 3  -  SEAM II", 2.2f);
         Sign("PPESign", staticRoot, new Vector3(-2.12f, 1.75f, -6.5f), Quaternion.Euler(0f, -90f, 0f), new Vector2(1.1f, 0.75f),
-             new Color(0.08f, 0.28f, 0.62f), Color.white, "MANDATORY\nHELMET  CAP LAMP\nSELF-RESCUER\nGAS DETECTOR", 1.25f, false, Color.white);
+             new Color(0.08f, 0.28f, 0.62f), Color.white, "MANDATORY\nHELMET  CAP LAMP\nSELF-RESCUER\nGAS DETECTOR", 0.95f, false, Color.white);
         Sign("DGMSBoard", staticRoot, new Vector3(2.12f, 1.75f, -3f), Quaternion.Euler(0f, 90f, 0f), new Vector2(1.3f, 0.8f),
              new Color(0.92f, 0.9f, 0.84f), new Color(0.1f, 0.1f, 0.1f),
-             "<size=140%>SAFETY FIRST</size>\nTEST ROOF BEFORE YOU ADVANCE\nREPORT HOLLOW ROOF\nKNOW YOUR ESCAPE ROUTE", 1.05f, false, new Color(0.75f, 0.1f, 0.1f));
+             "<size=140%>SAFETY FIRST</size>\nTEST ROOF BEFORE YOU ADVANCE\nREPORT HOLLOW ROOF\nKNOW YOUR ESCAPE ROUTE", 0.9f, false, new Color(0.75f, 0.1f, 0.1f));
     }
 
     Interactable RegisterInteractable(GameObject go, string label, string action, Material glowMat, Color glowColor, float range, System.Action onUse)
@@ -2231,7 +2245,7 @@ public partial class MineSimulationManager : MonoBehaviour
         // Red/white barrier tape across the drift with a hanging STOP board.
         soundingTape = new GameObject("BarrierTape");
         soundingTape.transform.SetParent(root, false);
-        Material red = Lit(new Color(0.8f, 0.08f, 0.06f), null, 1f, 0.5f), white = Lit(new Color(0.9f, 0.9f, 0.88f), null, 1f, 0.5f);
+        Material red = Painted(Lit(new Color(0.8f, 0.08f, 0.06f), null, 1f, 0.5f), false), white = Painted(Lit(new Color(0.9f, 0.9f, 0.88f), null, 1f, 0.5f), false);
         float tz = SoundingGateZ + 0.35f;
         for (int i = 0; i < 16; i++)
         {
@@ -2241,7 +2255,7 @@ public partial class MineSimulationManager : MonoBehaviour
         Box("TapePostL", soundingTape.transform, new Vector3(-2.2f, 0.6f, tz), new Vector3(0.06f, 1.2f, 0.06f), mYellow);
         Box("TapePostR", soundingTape.transform, new Vector3(2.2f, 0.6f, tz), new Vector3(0.06f, 1.2f, 0.06f), mYellow);
         GameObject stop = Sign("StopBoard", root, new Vector3(0f, 1.5f, tz + 0.01f), Quaternion.identity, new Vector2(1.2f, 0.5f),
-                               new Color(0.8f, 0.07f, 0.05f), Color.white, "STOP\nTEST ROOF BEFORE ADVANCING", 1.3f, false, Color.white);
+                               new Color(0.8f, 0.07f, 0.05f), Color.white, "STOP\nTEST ROOF BEFORE ADVANCING", 0.95f, false, Color.white);
         stop.transform.SetParent(soundingTape.transform, true);
 
         // Loose, fractured roof slab (the sounding target).
@@ -2252,7 +2266,7 @@ public partial class MineSimulationManager : MonoBehaviour
         strataSlab.SetPositionAndRotation(new Vector3(0.25f, RoofHeight - 0.16f, SlabZ), slabRot);
         Vector3 sp = strataSlab.position;
         GameObject slabMesh = Box("SlabMesh", strataSlab, sp, new Vector3(1.8f, 0.17f, 1.4f), mRoof, slabRot, true);
-        Material crack = Lit(new Color(0.02f, 0.02f, 0.02f));
+        Material crack = Worn(Lit(new Color(0.02f, 0.02f, 0.02f)), MineFinish.Strip.Smooth);
         Box("Fracture1", strataSlab, sp + slabRot * new Vector3(-0.2f, -0.09f, 0.1f), new Vector3(1.3f, 0.01f, 0.025f), crack, slabRot * Quaternion.Euler(0f, 24f, 0f));
         Box("Fracture2", strataSlab, sp + slabRot * new Vector3(0.3f, -0.09f, -0.25f), new Vector3(0.9f, 0.01f, 0.02f), crack, slabRot * Quaternion.Euler(0f, -38f, 0f));
         Box("Fracture3", strataSlab, sp + slabRot * new Vector3(0.1f, -0.09f, 0.4f), new Vector3(0.6f, 0.01f, 0.02f), crack, slabRot * Quaternion.Euler(0f, 70f, 0f));
@@ -2366,7 +2380,7 @@ public partial class MineSimulationManager : MonoBehaviour
         brattice = Hardware("Brattice", root, new Vector3(-1.93f, 1.6f, BratticeZ),
             Lit(new Color(0.55f, 0.46f, 0.31f), null, 1f, 0.03f)).transform;
         Sign("BratticeTag", staticRoot, new Vector3(-1.83f, 2.4f, 19.5f), Quaternion.Euler(0f, -90f, 0f), new Vector2(0.8f, 0.3f),
-             new Color(0.95f, 0.85f, 0.1f), Color.black, "VENTILATION BRATTICE\nDO NOT DAMAGE", 0.9f);
+             new Color(0.95f, 0.85f, 0.1f), Color.black, "VENTILATION BRATTICE\nDO NOT DAMAGE", 0.6f);
 
         // Gas haze filling the drift once the pocket ruptures.
         if (path.IsStraight) gasHazeSections.Add(GasHaze(root, 23.5f, 16f, 18f, 140));
@@ -2382,7 +2396,7 @@ public partial class MineSimulationManager : MonoBehaviour
         {
             using MineBender.Group unit = bender.Rigid(p.z, staticRoot, root, envRoot);
             Box("BeaconBase", staticRoot, p + Vector3.down * 0.1f, new Vector3(0.16f, 0.08f, 0.16f), mDarkMetal);
-            Material dome = Glow(new Color(0.25f, 0.03f, 0.03f));
+            Material dome = LiveGlass(new Color(0.25f, 0.03f, 0.03f));
             beaconMats.Add(dome);
             Prim(PrimitiveType.Sphere, "BeaconDome", root, p, new Vector3(0.14f, 0.12f, 0.14f), dome);
             GameObject sl = new GameObject("BeaconSpot");
@@ -2416,7 +2430,7 @@ public partial class MineSimulationManager : MonoBehaviour
         Vector3 p = path.IsStraight ? new Vector3(2.0f, 1.25f, StationZ) : new Vector3(-2.1f, 1.55f, StationZ - 0.2f);
         using MineBender.Group unit = bender.Rigid(p.z, staticRoot, root, envRoot);
 
-        Material body = Lit(new Color(0.06f, 0.42f, 0.2f), null, 1f, 0.45f, 0.2f);
+        Material body = Painted(Lit(new Color(0.06f, 0.42f, 0.2f), null, 1f, 0.45f, 0.2f), false, RescueWear);
         GameObject cabinet = Box("SCSRCabinet", root, p, new Vector3(0.4f, 1.1f, 0.9f), body, null, true);
         // Recess the backing and retain the original interaction volume across the open rack.
         cabinet.GetComponent<MeshRenderer>().enabled = false;
@@ -2426,7 +2440,7 @@ public partial class MineSimulationManager : MonoBehaviour
             Box("CacheSide", staticRoot, p + Vector3.forward * side * 0.43f, new Vector3(0.4f, 1.1f, 0.04f), body);
             Box("CacheShelf", staticRoot, p + Vector3.up * side * 0.52f, new Vector3(0.4f, 0.06f, 0.9f), body);
         }
-        Material canisterMat = Lit(new Color(0.86f, 0.61f, 0.09f), null, 1f, 0.38f, 0.3f);
+        Material canisterMat = Painted(Lit(new Color(0.86f, 0.61f, 0.09f), null, 1f, 0.38f, 0.3f), false, RescueWear);
         for (int i = -1; i <= 1; i++)
         {
             Vector3 basePos = p + new Vector3(-0.045f * wall, -0.49f, i * 0.255f);
@@ -2444,7 +2458,7 @@ public partial class MineSimulationManager : MonoBehaviour
         Box("LEDStripTop", root, p + new Vector3(-0.21f * wall, 0.6f, 0f), new Vector3(0.02f, 0.04f, 0.92f), led);
         Box("LEDStripBottom", root, p + new Vector3(-0.21f * wall, -0.6f, 0f), new Vector3(0.02f, 0.04f, 0.92f), led);
         Sign("SCSRSign", root, p + new Vector3(-0.22f * wall, 0.9f, 0f), Quaternion.Euler(0f, 90f * wall, 0f), new Vector2(0.95f, 0.38f),
-             new Color(0.02f, 0.55f, 0.25f), Color.white, "SELF-RESCUER\nSCSR  O2  CACHE", 1.05f, true, Color.white);
+             new Color(0.02f, 0.55f, 0.25f), Color.white, "SELF-RESCUER\nSCSR  O2  CACHE", 0.85f, true, Color.white);
         stationLight = PointLight("StationLight", root, p + new Vector3(-0.8f * wall, 0.8f, 0f), new Color(0.55f, 1f, 0.7f), 11f, 2.8f);
         dresser.Halo(envRoot, p + new Vector3(-0.24f * wall, 0.9f, 0f), stationLight, new Color(0.35f, 1f, 0.6f), glows, 0.35f, 1.3f, false);
 
@@ -2493,14 +2507,14 @@ public partial class MineSimulationManager : MonoBehaviour
         PointLight("ReturnGlow", root, new Vector3(-12f, 1.2f, XcutZ), new Color(0.8f, 0.15f, 0.05f), 7f, 0.5f);
 
         // Right: reflective green chevrons and an illuminated tactile lifeline with direction cones.
-        Material green = Glow(new Color(0.15f, 1f, 0.45f));
+        Material green = Reflective(Glow(new Color(0.15f, 1f, 0.45f)));
         for (float x = 3.5f; x <= 12.5f; x += 2.25f)
         {
             Vector3 c = new Vector3(x, 1.95f, wallZ + 0.02f);
             Box("ChevronUp", staticRoot, c + new Vector3(0f, 0.09f, 0f), new Vector3(0.32f, 0.07f, 0.02f), green, Quaternion.Euler(0f, 0f, -40f));
             Box("ChevronDn", staticRoot, c + new Vector3(0f, -0.09f, 0f), new Vector3(0.32f, 0.07f, 0.02f), green, Quaternion.Euler(0f, 0f, 40f));
         }
-        Material line = Glow(new Color(0.85f, 0.95f, 0.2f));
+        Material line = Reflective(Glow(new Color(0.85f, 0.95f, 0.2f)));
         Rod("Lifeline", staticRoot, new Vector3(2.8f, 1.25f, wallZ - 0.05f), new Vector3(ShaftX - 1.8f, 1.25f, wallZ - 0.05f), 0.03f, line);
         for (float x = 4f; x < ShaftX - 2f; x += 2.5f)
         {
@@ -2536,13 +2550,15 @@ public partial class MineSimulationManager : MonoBehaviour
 
         // Landing: steel deck with yellow/black edge marking, shaft-bottom sign, signal box.
         Box("LandingDeck", staticRoot, new Vector3(shaftL - 0.8f, 0.02f, XcutZ), new Vector3(1.6f, 0.04f, zMax - zMin - 0.4f), mDarkMetal);
-        Material hz1 = Glow(new Color(0.85f, 0.65f, 0.05f)), hz2 = Lit(new Color(0.03f, 0.03f, 0.03f));
+        Material hz1 = Reflective(Glow(new Color(0.85f, 0.65f, 0.05f))), hz2 = Painted(Lit(new Color(0.03f, 0.03f, 0.03f)), false);
+        // Only the parts of the lift have a clear coat. The same yellow is on posts and boxes elsewhere.
+        Material liftYellow = path.IsStraight ? mYellow : Painted(Lit(mYellow.color, null, 1f, 0.35f), true);
         for (int i = 0; i < 12; i++)
             Box("EdgeStripe", staticRoot, new Vector3(shaftL - 0.08f, 0.05f, zMin + 0.4f + i * 0.35f + 0.175f), new Vector3(0.12f, 0.02f, 0.35f), (i & 1) == 0 ? hz1 : hz2);
         Sign("ShaftBottomSign", staticRoot, new Vector3(shaftL - 0.25f, 2.95f, XcutZ), Quaternion.Euler(0f, 90f, 0f), new Vector2(2.6f, 0.5f),
              new Color(0.0f, 0.45f, 0.2f), Color.white, "SHAFT BOTTOM  -  MAN RIDING CAGE", 1.35f, true, Color.white);
-        Box("SignalBox", staticRoot, new Vector3(shaftL - 0.6f, 1.4f, zMax - 0.35f), new Vector3(0.4f, 0.5f, 0.2f), mYellow);
-        Box("SignalButton", staticRoot, new Vector3(shaftL - 0.6f, 1.45f, zMax - 0.46f), new Vector3(0.08f, 0.08f, 0.03f), Glow(new Color(0.9f, 0.1f, 0.1f)));
+        Box("SignalBox", staticRoot, new Vector3(shaftL - 0.6f, 1.4f, zMax - 0.35f), new Vector3(0.4f, 0.5f, 0.2f), liftYellow);
+        Box("SignalButton", staticRoot, new Vector3(shaftL - 0.6f, 1.45f, zMax - 0.46f), new Vector3(0.08f, 0.08f, 0.03f), LampGlass(Glow(new Color(0.9f, 0.1f, 0.1f))));
         Light sbLight = PointLight("ShaftBottomLight", envRoot, new Vector3(shaftL - 0.8f, 3.0f, XcutZ), new Color(0.75f, 1f, 0.8f), 8f, 1.6f);
         dresser.Halo(envRoot, new Vector3(shaftL - 0.75f, 2.75f, XcutZ), sbLight, new Color(0.75f, 1f, 0.8f), glows, 0.3f, 1.1f, false);
 
@@ -2551,8 +2567,8 @@ public partial class MineSimulationManager : MonoBehaviour
         cage.SetParent(envRoot, false);
         cage.position = new Vector3(ShaftX, 0f, XcutZ);
         Vector3 c = cage.position;
-        Material cageMat = Lit(new Color(0.55f, 0.58f, 0.6f), null, 1f, 0.5f, 0.8f);
-        Material cageDeck = Lit(new Color(0.22f, 0.23f, 0.24f), texRust, 2f, 0.3f, 0.6f);
+        Material cageMat = Painted(Lit(new Color(0.55f, 0.58f, 0.6f), null, 1f, 0.5f, 0.8f), true);
+        Material cageDeck = Painted(Lit(new Color(0.22f, 0.23f, 0.24f), texRust, 2f, 0.3f, 0.6f), true);
         const float hx = 1.15f, hz = 1.35f, h = 2.6f;
 
         Box("CageDeck", cage, c + new Vector3(0f, 0.06f, 0f), new Vector3(hx * 2f, 0.12f, hz * 2f), cageDeck);
@@ -2578,7 +2594,7 @@ public partial class MineSimulationManager : MonoBehaviour
             Box("RailS", cage, c + new Vector3(0f, y, -hz), new Vector3(hx * 2f, 0.04f, 0.04f), cageMat);
             Box("RailBack", cage, c + new Vector3(hx, y, 0f), new Vector3(0.04f, 0.04f, hz * 2f), cageMat);
         }
-        Material rubbed = Lit(new Color(0.44f, 0.45f, 0.43f), null, 1f, 0.69f, 0.72f);
+        Material rubbed = Worn(Lit(new Color(0.44f, 0.45f, 0.43f), null, 1f, 0.69f, 0.72f), MineFinish.Strip.Polish);
         Rod("HandGrip", cage, c + new Vector3(hx - 0.12f, 1.45f, -hz * 0.78f),
             c + new Vector3(hx - 0.12f, 1.45f, hz * 0.78f), 0.052f, rubbed);
         Box("BoardingSill", cage, c + new Vector3(-hx + 0.06f, 0.124f, 0f),
@@ -2613,14 +2629,14 @@ public partial class MineSimulationManager : MonoBehaviour
                 Rod("GateRoller", cageGate, hub - Vector3.right * 0.04f, hub + Vector3.right * 0.04f, 0.13f, rubbed);
             }
         for (float z = -hz + 0.12f; z < hz; z += 0.2f)
-            Box("GateBar", cageGate, g + new Vector3(0f, 0f, z), new Vector3(0.025f, 2.1f, 0.025f), mYellow, Quaternion.Euler(18f, 0f, 0f));
+            Box("GateBar", cageGate, g + new Vector3(0f, 0f, z), new Vector3(0.025f, 2.1f, 0.025f), liftYellow, Quaternion.Euler(18f, 0f, 0f));
         for (float z = -hz + 0.12f; z < hz; z += 0.2f)
-            Box("GateBarX", cageGate, g + new Vector3(0f, 0f, z), new Vector3(0.025f, 2.1f, 0.025f), mYellow, Quaternion.Euler(-18f, 0f, 0f));
-        Box("GateTop", cageGate, g + new Vector3(0f, 1.05f, 0f), new Vector3(0.06f, 0.06f, hz * 2f), mYellow);
-        Box("GateBottom", cageGate, g + new Vector3(0f, -1.05f, 0f), new Vector3(0.06f, 0.06f, hz * 2f), mYellow);
+            Box("GateBarX", cageGate, g + new Vector3(0f, 0f, z), new Vector3(0.025f, 2.1f, 0.025f), liftYellow, Quaternion.Euler(-18f, 0f, 0f));
+        Box("GateTop", cageGate, g + new Vector3(0f, 1.05f, 0f), new Vector3(0.06f, 0.06f, hz * 2f), liftYellow);
+        Box("GateBottom", cageGate, g + new Vector3(0f, -1.05f, 0f), new Vector3(0.06f, 0.06f, hz * 2f), liftYellow);
 
         cageLight = PointLight("CageLamp", cage, c + new Vector3(0f, h - 0.15f, 0f), new Color(1f, 0.95f, 0.85f), 5f, 1.2f);
-        Box("CageLampLens", cage, c + new Vector3(0f, h - 0.06f, 0f), new Vector3(0.3f, 0.03f, 0.2f), Glow(new Color(1f, 0.95f, 0.8f)));
+        Box("CageLampLens", cage, c + new Vector3(0f, h - 0.06f, 0f), new Vector3(0.3f, 0.03f, 0.2f), LampGlass(Glow(new Color(1f, 0.95f, 0.8f))));
     }
 
     // =====================================================================================
@@ -4976,6 +4992,7 @@ public partial class MineSimulationManager : MonoBehaviour
         }
         if (tunnelLights != null) tunnelLights.Update(basePos);
         if (tunnelView != null) tunnelView.Update(cam.transform.position);
+        if (reflections != null) reflections.Update(basePos);
         if (conveyor != null) conveyor.TraineeAt(basePos, tunnelView == null ? null : tunnelView.Sight);
         glows.Update(cam, 1f);
         if (dustMotes != null && dustMotes.transform.parent != cam.transform)

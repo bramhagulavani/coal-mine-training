@@ -1117,6 +1117,7 @@ namespace CoalMineVR.Conveyor
         private Func<CoalConveyorSettings> settings;
         private ConveyorSpace space;
         private CmvrCaveKit.Library library;
+        private MineFinish finish;                                      // shared textures of the curved mine, or null
         private Material dustMaterial;
         private Transform listener;
 
@@ -1177,7 +1178,8 @@ namespace CoalMineVR.Conveyor
         /// <param name="listener">Camera. The sound comes from the part of the belt nearest to it.</param>
         /// <param name="path">The belt follows this path, and the space is measured along it. Null gives a straight belt.</param>
         internal static CoalConveyor Create(Transform parent, ConveyorSpace space, Func<CoalConveyorSettings> settings,
-                                            CmvrCaveKit.Library library, Material dustMaterial, Transform listener, MinePath path = null)
+                                            CmvrCaveKit.Library library, Material dustMaterial, Transform listener, MinePath path = null,
+                                            MineFinish finish = null)
         {
             GameObject go = new GameObject("CoalConveyor");
             go.transform.SetParent(parent, false);
@@ -1188,6 +1190,7 @@ namespace CoalMineVR.Conveyor
             conveyor.path = path;
             conveyor.settings = settings;
             conveyor.library = library;
+            conveyor.finish = finish;
             conveyor.dustMaterial = dustMaterial;
             conveyor.listener = listener;
             conveyor.amount = ScenarioQuality.Amount;
@@ -1412,6 +1415,7 @@ namespace CoalMineVR.Conveyor
                     GameObject item = CmvrCaveKit.Spawn(partName, bodyRoot, builder.ToMesh(bodyAssets, partName), materials[part], Vector3.zero, Quaternion.identity);
                     sectionParts[segment].Add(item.GetComponent<MeshRenderer>());
                 }
+                if (finish != null) JoinPainted(sectionParts[segment]);
             }
 
             Mesh drum = ConveyorBody.Drum(belt.Width).ToMesh(bodyAssets, "ConveyorDrum");
@@ -1433,6 +1437,15 @@ namespace CoalMineVR.Conveyor
             sectionParts[body.Segments - 1].AddRange(head.GetComponentsInChildren<Renderer>());
             sectionShown = new bool[body.Segments];
             ShowSectionsInSight(true);
+        }
+
+        /// <summary>Steel and paint of a section share one texture, so they are drawn together.</summary>
+        private void JoinPainted(List<Renderer> parts)
+        {
+            List<MeshRenderer> sources = parts.ConvertAll(part => (MeshRenderer)part);
+            SectionMerger merger = new SectionMerger(bodyAssets, finish);
+            merger.Merge(bodyRoot, sources, _ => 0, false, (made, _) => parts.Add(made));
+            parts.RemoveAll(merger.IsGone);
         }
 
         /// <summary>Parent for the parts at one end. Their positions are measured along the belt, and both ends lie on a straight.</summary>

@@ -10,8 +10,10 @@ namespace CoalMineVR.MineSim
     /// Joins small meshes that share a material and lie in the same section into one mesh, so that they need one
     /// draw call together. Nothing changes its place or its look. Works once, while the mine is built.
     /// Static batching does not do this: it saves state changes, but still draws every object on its own.
+    /// With a MineFinish, materials that have a place in a shared texture are joined too, and every part is laid on
+    /// its place. Those parts get a new mesh even when they are alone in their section.
     /// </summary>
-    public sealed class SectionMerger
+    internal sealed class SectionMerger
     {
         private readonly struct Key : IEquatable<Key>
         {
@@ -20,6 +22,7 @@ namespace CoalMineVR.MineSim
             private readonly ShadowCastingMode shadows;
             private readonly bool shaded;
 
+            /// <param name="material">What the joined mesh will have.</param>
             public Key(int cell, Material material, Renderer renderer)
             {
                 this.cell = cell;
@@ -58,19 +61,24 @@ namespace CoalMineVR.MineSim
         }
 
         private readonly List<Object> assets;
+        private readonly MineFinish finish;
+        private readonly FinishMapper mapper;
         private readonly Dictionary<Material, Material> shared = new Dictionary<Material, Material>();
         private readonly HashSet<Renderer> gone = new HashSet<Renderer>();
 
-        // The mesh that is being put together, and one source mesh.
-        private readonly List<Vector3> points = new List<Vector3>(), normals = new List<Vector3>(), sourcePoints = new List<Vector3>(), sourceNormals = new List<Vector3>();
-        private readonly List<Vector4> tangents = new List<Vector4>(), sourceTangents = new List<Vector4>();
-        private readonly List<Vector2> uvs = new List<Vector2>(), sourceUvs = new List<Vector2>();
-        private readonly List<int> triangles = new List<int>(), sourceTriangles = new List<int>();
+        // One source mesh. The mesh that is being put together is in the mapper.
+        private readonly List<Vector3> sourcePoints = new List<Vector3>(), sourceNormals = new List<Vector3>();
+        private readonly List<Vector4> sourceTangents = new List<Vector4>();
+        private readonly List<Vector2> sourceUvs = new List<Vector2>();
+        private readonly List<int> sourceTriangles = new List<int>();
 
         /// <param name="assets">Receives the new meshes. The owner destroys them.</param>
-        public SectionMerger(List<Object> assets)
+        /// <param name="finish">The shared textures, or null to keep every material as it is.</param>
+        public SectionMerger(List<Object> assets, MineFinish finish = null)
         {
             this.assets = assets;
+            this.finish = finish;
+            mapper = new FinishMapper();
         }
 
         /// <summary>True for a renderer whose mesh is now part of another one. Unity removes it at the end of the frame.</summary>
@@ -97,7 +105,7 @@ namespace CoalMineVR.MineSim
                 List<Part>[] own = new List<Part>[materials.Length];
                 for (int i = 0; i < materials.Length; i++)
                 {
-                    Key key = new Key(cell, shareEqual ? Shared(materials[i]) : materials[i], renderer);
+                    Key key = new Key(cell, Target(materials[i], shareEqual), renderer);
                     if (!groups.TryGetValue(key, out own[i]))
                     {
                         groups[key] = own[i] = new List<Part>();
@@ -108,11 +116,11 @@ namespace CoalMineVR.MineSim
                 found.Add((renderer, own));
             }
 
-            // A renderer that shares nothing stays as it is.
+            // A renderer that shares nothing stays as it is, unless its material has a place in a shared texture.
             HashSet<Renderer> joined = new HashSet<Renderer>();
             foreach ((MeshRenderer renderer, List<Part>[] own) in found)
-                foreach (List<Part> group in own)
-                    if (group.Count > 1) joined.Add(renderer);
+                for (int i = 0; i < own.Length; i++)
+                    if (own[i].Count > 1 || SlotOf(renderer, i) != null) joined.Add(renderer);
 
             Matrix4x4 toParent = parent.worldToLocalMatrix;
             foreach (List<Part> group in order)
@@ -146,26 +154,36 @@ namespace CoalMineVR.MineSim
             return same;
         }
 
+        private FinishSlot SlotOf(Renderer renderer, int submesh)
+        {
+            return finish == null ? null : finish.Of(renderer.sharedMaterials[submesh]);
+        }
+
+        /// <summary>The material that the joined mesh gets for this one.</summary>
+        private Material Target(Material material, bool shareEqual)
+        {
+            FinishSlot slot = finish == null ? null : finish.Of(material);
+            if (slot != null) return slot.Material;
+            return shareEqual ? Shared(material) : material;
+        }
+
         private void Build(Transform parent, Matrix4x4 toParent, List<Part> group, bool shareEqual, Action<MeshRenderer, List<Vector3>> made)
         {
-            points.Clear();
-            normals.Clear();
-            tangents.Clear();
-            uvs.Clear();
-            triangles.Clear();
+            mapper.Clear();
             foreach (Part part in group) Append(part, toParent * part.Renderer.transform.localToWorldMatrix);
 
             Renderer first = group[0].Renderer;
-            Material material = first.sharedMaterials[group[0].Submesh];
-            if (shareEqual) material = Shared(material);
+            Material material = Target(first.sharedMaterials[group[0].Submesh], shareEqual);
+            List<Vector3> points = mapper.Points;
 
             Mesh mesh = new Mesh { name = "Merged " + material.name };
             if (points.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
             mesh.SetVertices(points);
-            mesh.SetNormals(normals);
-            mesh.SetTangents(tangents);
-            mesh.SetUVs(0, uvs);
-            mesh.SetTriangles(triangles, 0);
+            mesh.SetNormals(mapper.Normals);
+            mesh.SetTangents(mapper.Tangents);
+            mesh.SetUVs(0, mapper.Uvs);
+            if (mapper.Colours.Count == points.Count) mesh.SetColors(mapper.Colours);
+            mesh.SetTriangles(mapper.Triangles, 0);
             mesh.RecalculateBounds();
             mesh.UploadMeshData(true);      // the copy in main memory is not needed any more
             assets.Add(mesh);
@@ -183,7 +201,15 @@ namespace CoalMineVR.MineSim
 
         private void Append(Part part, Matrix4x4 place)
         {
+            FinishSlot slot = SlotOf(part.Renderer, part.Submesh);
+            if (slot != null)
+            {
+                mapper.Append(part.Mesh, part.Submesh, place, slot);
+                return;
+            }
+
             Mesh mesh = part.Mesh;
+            List<Vector3> points = mapper.Points;
             mesh.GetVertices(sourcePoints);
             mesh.GetNormals(sourceNormals);
             mesh.GetTangents(sourceTangents);
@@ -204,18 +230,18 @@ namespace CoalMineVR.MineSim
                 if (!all && moved[i] == 0) continue;
                 moved[i] = points.Count;
                 points.Add(place.MultiplyPoint3x4(sourcePoints[i]));
-                normals.Add(sourceNormals.Count > 0 ? turn.MultiplyVector(sourceNormals[i]).normalized : Vector3.up);
-                uvs.Add(sourceUvs.Count > 0 ? sourceUvs[i] : Vector2.zero);
+                mapper.Normals.Add(sourceNormals.Count > 0 ? turn.MultiplyVector(sourceNormals[i]).normalized : Vector3.up);
+                mapper.Uvs.Add(sourceUvs.Count > 0 ? sourceUvs[i] : Vector2.zero);
                 Vector4 tangent = sourceTangents.Count > 0 ? sourceTangents[i] : new Vector4(1f, 0f, 0f, 1f);
                 Vector3 along = place.MultiplyVector(new Vector3(tangent.x, tangent.y, tangent.z)).normalized;
-                tangents.Add(new Vector4(along.x, along.y, along.z, mirrored ? -tangent.w : tangent.w));
+                mapper.Tangents.Add(new Vector4(along.x, along.y, along.z, mirrored ? -tangent.w : tangent.w));
             }
 
             for (int i = 0; i < sourceTriangles.Count; i += 3)
             {
-                triangles.Add(moved[sourceTriangles[i]]);
-                triangles.Add(moved[sourceTriangles[i + (mirrored ? 2 : 1)]]);
-                triangles.Add(moved[sourceTriangles[i + (mirrored ? 1 : 2)]]);
+                mapper.Triangles.Add(moved[sourceTriangles[i]]);
+                mapper.Triangles.Add(moved[sourceTriangles[i + (mirrored ? 2 : 1)]]);
+                mapper.Triangles.Add(moved[sourceTriangles[i + (mirrored ? 1 : 2)]]);
             }
         }
 
