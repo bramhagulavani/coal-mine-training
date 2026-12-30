@@ -84,7 +84,7 @@ rather than box walls:
 - Corrugated vent duct with collars and straps.
 - Flanged air/water mains with pressure gauges and isolation valves.
 - Sagging armoured cable on porcelain insulators.
-- Reflective distance boards at 10 m / 20 m / 30 m / 40 m.
+- Reflective distance boards every 10 m: 10 to 40 m on the straight route, 10 to 90 m on the curved route.
 - 2700 K tungsten bulkhead lamps with additive light cones and halos.
 - A 5500 K helmet-mounted LED cap lamp that lags and sways (`Quaternion.Slerp`).
 - Exponential-squared fog, tri-light ambient, floating coal-dust motes.
